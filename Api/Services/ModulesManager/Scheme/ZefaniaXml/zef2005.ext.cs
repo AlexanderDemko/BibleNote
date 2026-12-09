@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Xml.Serialization;
 using BibleNote.Services.ModulesManager.Models;
 using BibleNote.Services.ModulesManager.Models.Exceptions;
@@ -11,6 +12,30 @@ namespace BibleNote.Services.ModulesManager.Scheme.ZefaniaXml
     public partial class XMLBIBLE
     {
         public string ModuleShortName { get; set; }        
+
+        private bool? hasStrongNumbers;
+
+        [XmlIgnore, JsonIgnore]
+        public bool HasStrongNumbers => hasStrongNumbers ?? (hasStrongNumbers = Books
+            .SelectMany(book => book.Chapters)
+            .SelectMany(chapter => chapter.Verses)
+            .Any(verse => ContainsStrongNumbers(verse.Items))).Value;
+
+        private static bool ContainsStrongNumbers(object[] items)
+        {
+            if (items == null) return false;
+            foreach (var item in items)
+            {
+                if (item is GRAM grammar)
+                {
+                    if (Regex.IsMatch(grammar.str ?? string.Empty, @"(?:^|[\s,;])[HGhg]?0*[1-9]\d*(?=$|[\s,;])")
+                        || ContainsStrongNumbers(grammar.Items)) return true;
+                }
+                else if (item is STYLE style && ContainsStrongNumbers(style.Items)) return true;
+                else if (item is SUP superscript && ContainsStrongNumbers(superscript.Items)) return true;
+            }
+            return false;
+        }
 
         [XmlIgnore, JsonIgnore]
         public List<BIBLEBOOK> Books

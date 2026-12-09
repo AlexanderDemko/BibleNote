@@ -1,0 +1,16 @@
+{
+  "sources": [
+    {
+      "url": "https://mybible.zone/repository/modules/RST%2B.zip",
+      "sha256": "62d30f528eae7d68d62c70994e12d58411591a786f84b5158b4c8c492964bd95"
+    },
+    {
+      "url": "https://mybible.zone/repository/modules/%D0%A1%D1%82%D1%80.dictionary.zip",
+      "sha256": "888185c9bb7663e0ef198c11b02a55f02bed175ddd3a5fc63c042e7d2da0f5db",
+      "attribution": "Источник - проект 'Цитата из Библии' с разрешения Тимофея Ха"
+    }
+  ],
+  "coordinateAdjustment": "Philemon 23–24 is split at Марк; source 24 becomes 25, matching bundled rst.",
+  "verses": 31163,
+  "entries": 14514
+}

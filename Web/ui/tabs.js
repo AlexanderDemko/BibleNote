@@ -405,6 +405,7 @@ function switchWorkspaceTab(tabId, options = {}) {
   content.id = 'content';
   restoreWorkspaceTabState(next);
   restoreWorkspaceBibleControls(next);
+  if (typeof restoreBibleStrongMode === 'function') restoreBibleStrongMode();
   if (typeof setPageFocusMode === 'function') {
     setPageFocusMode(pageFocusMode, workspaceTabFocusPage(next));
   }

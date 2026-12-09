@@ -32,6 +32,7 @@ const scriptNames = [
   'pdf-link-matching.js',
   'pdf-viewer.js',
   'notebooks-log.js',
+  'strong-reader.js',
   'bible-reader.js',
   'tree-pages.js',
   'bible-references.js',

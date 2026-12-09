@@ -438,6 +438,7 @@ namespace BibleNote.Application.Controllers
 
             return new VerseTextResponse
             {
+                HasStrongNumbers = bible.HasStrongNumbers,
                 Module = module,
                 ModuleName = moduleInfo.DisplayName,
                 BookIndex = book.Index,
@@ -852,7 +853,7 @@ namespace BibleNote.Application.Controllers
         {
             var chapter = book.Chapters.FirstOrDefault(item => item.Index == chapterNumber);
             var verse = chapter?.Verses.FirstOrDefault(item => item.Index == verseNumber);
-            return VerseRichTextProjector.Project(verse);
+            return VerseRichTextProjector.Project(verse, book.Index);
         }
 
         private static void ParseTextParagraph(IDocumentParser parser, string text, List<ParagraphParseResult> paragraphs)

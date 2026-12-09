@@ -22,6 +22,7 @@ import { legacyBibleChapterLink, legacyBibleVerseLink } from './legacy-bible.js'
 import { extractOneNotePageGuid, extractOneNotePageTitle, extractOneNoteSectionGuid, findGraphPageForOneNoteClientPage, findGraphSectionForOneNoteClientPage, type OneNoteLinkedSection } from './onenote-page-link.js';
 import { configureRuntimeLogging, readRuntimeLoggingSettings, runtimeLog, runtimeWarning, saveRuntimeLoggingSettings } from './runtime-logging.js';
 import { SingleFlight } from './single-flight.js';
+import { normalizeStrongNumber, strongDictionaryEntry } from './strong-dictionary.js';
 import { loadOneNoteSectionPages, syncOneNoteCache, type SyncOptions, type SyncProgressEvent, type SyncResult } from './sync.js';
 import type { VerseMapReviewServer } from './mybible-verse-map-review.js';
 
@@ -1582,6 +1583,11 @@ export function startCacheUi(options: UiOptions): http.Server {
           references: one(`SELECT COUNT(*) AS value FROM ${statsFrom} WHERE ${statsWhere}`),
           errors: one("SELECT COUNT(*) AS value FROM page_bible_parse_state WHERE parse_error IS NOT NULL")
         });
+      }
+      if (url.pathname === '/api/strong' && request.method === 'GET') {
+        const number = normalizeStrongNumber(url.searchParams.get('number') ?? '');
+        if (!number) return json(response, 400, { error:'Укажите номер Стронга с префиксом H или G, например G26.' });
+        return json(response, 200, strongDictionaryEntry(number));
       }
       if (url.pathname === '/api/bible/books') {
         const bibleConfig = bibleParseConfigFromEnv();

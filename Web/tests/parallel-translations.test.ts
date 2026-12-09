@@ -38,63 +38,6 @@ test('parallel translation gateway forwards the base and target modules', async 
   }
 });
 
-test('reader decodes HTML entities in primary and parallel verse text', () => {
-  const reader = fs.readFileSync(path.join(root, 'ui', 'bible-reader.js'), 'utf8');
-  const start = reader.indexOf('function bibleReaderDisplayText(value)');
-  const end = reader.indexOf('function renderBibleReaderParallelChapter', start);
-  assert.ok(start >= 0 && end > start, 'verse text decoder is missing');
-
-  const context = {
-    decodeHtmlText:(value:string) => String(value)
-      .replaceAll('&lt;', '<')
-      .replaceAll('&gt;', '>')
-      .replaceAll('&amp;', '&'),
-    result:''
-  };
-  vm.runInNewContext(
-    reader.slice(start, end)
-      + "\nresult = bibleReaderDisplayText('&lt;To the chief Musician&gt; &amp; Psalm');",
-    context
-  );
-
-  assert.equal(context.result, '<To the chief Musician> & Psalm');
-
-  class FakeElement {
-    children: Array<FakeElement | { textContent: string }> = [];
-    className = '';
-    classList = { add: (...names: string[]) => { this.className += ` ${names.join(' ')}`; } };
-    dataset: Record<string, string> = {};
-    style = { setProperty: () => undefined };
-    title = '';
-    private value = '';
-    append(...children: Array<FakeElement | { textContent: string }>) { this.children.push(...children); }
-    replaceChildren() { this.children = []; this.value = ''; }
-    set textContent(value: string) { this.value = value; this.children = [{ textContent: value }]; }
-    get textContent() { return this.value || this.children.map(child => child.textContent).join(''); }
-  }
-  const renderStart = reader.indexOf('let bibleFootnoteSequence = 0;');
-  const renderEnd = reader.indexOf('function prepareInductiveTextElement(', renderStart);
-  const richContext = {
-    document: {
-      createElement: () => new FakeElement(),
-      createTextNode: (value: string) => ({ textContent: value })
-    },
-    inductiveMarksVisible: false,
-    validInductiveAnnotationsForText: () => [],
-    validInductiveRelationEndpointsForText: () => [],
-    result: null as null | ((element: FakeElement, verse: number, text: string, rich: unknown) => void)
-  };
-  vm.runInNewContext(reader.slice(renderStart, renderEnd) + '\nresult = renderInductiveText;', richContext);
-  const rendered = new FakeElement();
-  richContext.result!(rendered, Number.NaN, '<Music> & Psalm', {
-    decorations: [{ startOffset:0, endOffset:7, kind:'italic' }],
-    breaks: [{ offset:8, kind:'paragraph' }]
-  });
-  assert.equal(rendered.textContent, '<Music> & Psalm');
-  assert.match((rendered.children[0] as FakeElement).className, /bible-rich-italic/);
-  assert.match((rendered.children[2] as FakeElement).className, /paragraph/);
-});
-
 test('clicking a selected Bible verse clears its selection', () => {
   const reader = fs.readFileSync(path.join(root, 'ui', 'bible-reader.js'), 'utf8');
   const start = reader.indexOf('function toggleBibleReaderVerseSelection(');

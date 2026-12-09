@@ -837,6 +837,9 @@ function findBibleVerseFootnote(textElement, targetId) {
 }
 
 function renderInductiveText(textElement, verse, text, richText = null) {
+  bibleStrongTextSources.set(textElement, { verse, text, richText });
+  textElement.dataset.strongSource = 'true';
+  const strongNumbers = bibleStrongEnabled && textElement.dataset.bibleStrongEligible === 'true' ? bibleStrongRanges(richText, text) : [];
   textElement.replaceChildren();
   textElement.dataset.bibleTextLength = String(text.length);
   const annotations = inductiveMarksVisible ? validInductiveAnnotationsForText(verse, text) : [];
@@ -881,7 +884,7 @@ function renderInductiveText(textElement, verse, text, richText = null) {
       textElement.append(marker);
     }
   };
-  if (annotations.length === 0 && relationEndpoints.length === 0 && decorations.length === 0 && breaks.length === 0 && footnotes.length === 0) {
+  if (annotations.length === 0 && relationEndpoints.length === 0 && decorations.length === 0 && breaks.length === 0 && footnotes.length === 0 && strongNumbers.length === 0) {
     textElement.textContent = text;
     return;
   }
@@ -897,6 +900,10 @@ function renderInductiveText(textElement, verse, text, richText = null) {
   decorations.forEach(decoration => {
     boundaries.add(Number(decoration.startOffset));
     boundaries.add(Number(decoration.endOffset));
+  });
+  strongNumbers.forEach(item => {
+    boundaries.add(item.startOffset);
+    boundaries.add(item.endOffset);
   });
   breaks.forEach(item => boundaries.add(Number(item.offset)));
   footnotes.forEach(note => boundaries.add(note.offset));
@@ -914,8 +921,9 @@ function renderInductiveText(textElement, verse, text, richText = null) {
     const active = annotations.filter(annotation => Number(annotation.startOffset) <= start && Number(annotation.endOffset) >= end);
     const activeEndpoints = relationEndpoints.filter(endpoint => endpoint.startOffset <= start && endpoint.endOffset >= end);
     const activeDecorations = decorations.filter(decoration => Number(decoration.startOffset) <= start && Number(decoration.endOffset) >= end);
+    const activeStrong = strongNumbers.filter(item => item.startOffset <= start && item.endOffset >= end);
     const value = text.slice(start, end);
-    if (active.length === 0 && activeEndpoints.length === 0 && activeDecorations.length === 0) {
+    if (active.length === 0 && activeEndpoints.length === 0 && activeDecorations.length === 0 && activeStrong.length === 0) {
       textElement.append(document.createTextNode(value));
       continue;
     }
@@ -953,6 +961,7 @@ function renderInductiveText(textElement, verse, text, richText = null) {
     }
     mark.title = [...new Set(titleParts)].join(', ');
     mark.textContent = value;
+    if (activeStrong.length > 0) attachBibleStrongWord(mark, activeStrong, text, start);
     textElement.append(mark);
   }
   appendFootnoteMarkers(text.length);
@@ -963,7 +972,111 @@ function renderInductiveText(textElement, verse, text, richText = null) {
   }
 }
 
+function setBibleCopyMetadata(element, result, verse) {
+  const module = result.module || currentBibleModule();
+  const book = result.bookShortName || result.bookName || '';
+  element.dataset.bibleCopy = JSON.stringify({
+    module,
+    book,
+    bookIndex:result.bookIndex,
+    chapter:Number(verse.chapter),
+    verse:Number(verse.verse),
+    topChapter:Number(verse.topChapter || verse.chapter),
+    topVerse:Number(verse.topVerse || verse.verse)
+  });
+}
+
+document.addEventListener('pointerdown', event => {
+  if (event.button !== 0) return;
+  document.querySelectorAll('.bible-translation-unselectable')
+    .forEach(cell => cell.classList.remove('bible-translation-unselectable'));
+  const cell = event.target instanceof Element
+    ? event.target.closest('.bible-reader-translation-cell') : null;
+  const verses = cell?.closest('.parallel-translations');
+  if (!verses || event.target.closest('button, details')) return;
+  // A DOM range crosses intervening columns between rows. Keep the drag's
+  // visible selection in its original translation column.
+  for (const other of verses.querySelectorAll('.bible-reader-translation-cell')) {
+    other.classList.toggle('bible-translation-unselectable', other.dataset.translationModule !== cell.dataset.translationModule);
+  }
+}, true);
+
+document.addEventListener('copy', event => {
+  const target = event.target;
+  if (target instanceof Element && target.closest('input, textarea, [contenteditable="true"]')) return;
+  const selection = window.getSelection();
+  if (!event.clipboardData || !selection || selection.isCollapsed || selection.rangeCount !== 1) return;
+  const range = selection.getRangeAt(0);
+  const ancestor = range.commonAncestorContainer;
+  const scope = (ancestor.nodeType === Node.ELEMENT_NODE ? ancestor : ancestor.parentElement)
+    ?.closest('.bible-reader-verses, #bibleTextContent, .bible-verse-translations-list, .bible-page-refs');
+  if (!scope) return;
+  const anchor = selection.anchorNode;
+  const anchorElement = anchor?.nodeType === Node.ELEMENT_NODE ? anchor : anchor?.parentElement;
+  const translationModule = scope.classList.contains('parallel-translations')
+    ? anchorElement?.closest('.bible-reader-translation-cell')?.dataset.translationModule : undefined;
+
+  const output = document.createElement('div');
+  const groups = new Map();
+  const paragraphs = [];
+  for (const element of scope.querySelectorAll('[data-bible-copy]')) {
+    if (!range.intersectsNode(element)) continue;
+    const source = JSON.parse(element.dataset.bibleCopy);
+    // user-select:none hides the other columns, but they still fall inside
+    // the DOM range. Filter explicitly, including for backward/keyboard selections.
+    if (translationModule && source.module !== translationModule) continue;
+    const part = document.createRange();
+    part.selectNodeContents(element);
+    if (range.compareBoundaryPoints(Range.START_TO_START, part) > 0) part.setStart(range.startContainer, range.startOffset);
+    if (range.compareBoundaryPoints(Range.END_TO_END, part) < 0) part.setEnd(range.endContainer, range.endOffset);
+    const paragraph = document.createElement('p');
+    paragraph.append(part.cloneContents());
+    paragraph.querySelectorAll('button, details').forEach(node => node.remove());
+    if (!paragraph.textContent.trim()) continue;
+    // Keep the translation's italics without copying reader controls or annotation metadata.
+    for (const node of paragraph.querySelectorAll('*')) {
+      const italic = node.classList.contains('bible-rich-italic');
+      for (const attribute of [...node.attributes]) node.removeAttribute(attribute.name);
+      if (italic) node.style.fontStyle = 'italic';
+    }
+    paragraphs.push(paragraph.textContent);
+    output.append(paragraph);
+    const key = JSON.stringify([source.module, source.bookIndex, source.book]);
+    if (!groups.has(key)) groups.set(key, { ...source, ranges:[] });
+    const ranges = groups.get(key).ranges;
+    const previous = ranges[ranges.length - 1];
+    if (previous && previous.topChapter === source.chapter && previous.topVerse + 1 === source.verse) {
+      previous.topChapter = source.topChapter;
+      previous.topVerse = source.topVerse;
+    } else if (!previous || previous.chapter !== source.chapter || previous.verse !== source.verse) {
+      ranges.push(source);
+    }
+  }
+  if (!paragraphs.length) return;
+  const sources = [...groups.values()].map(group => {
+    const references = group.ranges.map(item => {
+      const start = item.chapter + ':' + item.verse;
+      if (item.topChapter !== item.chapter) return start + '–' + item.topChapter + ':' + item.topVerse;
+      return item.topVerse !== item.verse ? start + '–' + item.topVerse : start;
+    });
+    return [group.book, references.join(', ')].filter(Boolean).join(' ');
+  });
+  const citation = '(' + [...new Set(sources)].join('; ') + ')';
+  const footer = document.createElement('p');
+  const reference = document.createElement('em');
+  reference.textContent = citation;
+  footer.append(reference);
+  output.append(footer);
+  // A handled copy writes HTML without Chromium's document SourceURL, which
+  // otherwise makes OneNote append the loopback address as another source.
+  event.clipboardData.setData('text/plain', paragraphs.join('\n') + '\n\n' + citation);
+  event.clipboardData.setData('text/html', output.innerHTML);
+  event.preventDefault();
+});
+
 function prepareInductiveTextElement(textElement, result, verse, text) {
+  textElement.dataset.bibleStrongEligible = 'true';
+  setBibleCopyMetadata(textElement, result, verse);
   textElement.dataset.inductiveText = 'true';
   textElement.dataset.module = result.module || bibleReaderModuleEl.value || currentBibleModule();
   textElement.dataset.bookIndex = String(result.bookIndex || Number(bibleReaderBookEl.value));
@@ -1551,6 +1664,7 @@ function createInductiveToolbarControls() {
   mode.setAttribute('aria-label', mode.title);
   mode.addEventListener('click', () => {
     inductiveMode = !inductiveMode;
+    if (inductiveMode && bibleStrongEnabled) setBibleStrongEnabled(false);
     localStorage.setItem('biblenote.inductive.mode', inductiveMode ? '1' : '0');
     mode.classList.toggle('active', inductiveMode);
     mode.setAttribute('aria-pressed', String(inductiveMode));
@@ -2052,6 +2166,7 @@ function renderBibleVerseTranslation(host, verses, ref) {
       ? coordinates : [ref.bookShortName || ref.bookName, coordinates].filter(Boolean).join(' ');
     const text = document.createElement('div');
     text.className = 'bible-verse-translations-text';
+    setBibleCopyMetadata(text, ref, verse);
     renderInductiveText(text, Number.NaN, bibleReaderDisplayText(verse.text), verse.richText);
     fragment.append(reference, text);
     const footnotes = createBibleVerseFootnotes(verse.richText, text);
@@ -2138,7 +2253,9 @@ async function showBibleVerseTranslations(ref) {
           verses = chapter.rows?.find(row => Number(row.baseChapter) === Number(ref.chapter)
             && Number(row.baseVerse) === Number(ref.verse))?.verses;
         }
-        if (dialog.open) renderBibleVerseTranslation(text, verses, ref);
+        if (dialog.open) renderBibleVerseTranslation(text, verses, {
+          ...ref, module:module.shortName, moduleName:module.displayName || module.shortName
+        });
       } catch {
         if (!dialog.open) return;
         text.classList.add('error');
@@ -2357,6 +2474,7 @@ function renderBibleReaderParallelChapter(versesEl, result, translations, highli
     const ref = bibleReaderVerseRef(result, verse);
     const primaryCell = document.createElement('div');
     primaryCell.className = 'bible-reader-translation-cell primary';
+    primaryCell.dataset.translationModule = columns[0].module;
     primaryCell.dataset.moduleLabel = bibleReaderModuleLabel(columns[0].module);
     const primaryText = document.createElement('span');
     primaryText.className = 'bible-reader-translation-text';
@@ -2370,6 +2488,7 @@ function renderBibleReaderParallelChapter(versesEl, result, translations, highli
     for (const column of columns.slice(1)) {
       const cell = document.createElement('div');
       cell.className = 'bible-reader-translation-cell';
+      cell.dataset.translationModule = column.module;
       cell.dataset.moduleLabel = bibleReaderModuleLabel(column.module);
       const mappedRow = column.rowsByVerse?.get(Number(verse.chapter) + ':' + Number(verse.verse));
       const mappedVerses = Array.isArray(mappedRow?.verses) ? mappedRow.verses : [];
@@ -2394,6 +2513,8 @@ function renderBibleReaderParallelChapter(versesEl, result, translations, highli
             fragment.append(mappedNumber);
           }
           const text = document.createElement('span');
+          setBibleCopyMetadata(text, { ...result, module:column.module, moduleName:column.moduleName }, mappedVerse);
+          text.dataset.bibleStrongEligible = 'true';
           renderInductiveText(text, Number.NaN, bibleReaderDisplayText(mappedVerse.text), mappedVerse.richText);
           fragment.append(text);
           const mappedFootnotes = createBibleVerseFootnotes(mappedVerse.richText, text);
@@ -2426,6 +2547,8 @@ function renderBibleReaderParallelChapter(versesEl, result, translations, highli
 }
 
 function renderBibleReaderChapter(result, highlightRef, translations = [], readingPosition) {
+  const strongSupported = bibleStrongSupported(result);
+  bibleStrongEnabled = strongSupported && !inductiveMode && localStorage.getItem('biblenote.strong.enabled') === '1';
   ensureInductiveEvents();
   inductiveVerseTextByVerse = new Map((Array.isArray(result.verses) ? result.verses : []).map(verse => [
     Number(verse.verse),
@@ -2439,6 +2562,8 @@ function renderBibleReaderChapter(result, highlightRef, translations = [], readi
   currentTargetParagraphIndex = undefined;
   const article = document.createElement('article');
   article.className = 'page bible-reader-page';
+  article.classList.toggle('strong-mode', bibleStrongEnabled);
+  article.classList.toggle('strong-show-numbers', bibleStrongNumbersVisible);
   article.classList.toggle('comparison', translations.length > 0);
   const crumbs = document.createElement('div');
   crumbs.className = 'breadcrumbs';
@@ -2472,7 +2597,9 @@ function renderBibleReaderChapter(result, highlightRef, translations = [], readi
   const meta = document.createElement('div');
   meta.className = 'bible-text-meta';
   meta.textContent = result.reference || '';
-  toolbar.append(previous, next, meta, createInductiveToolbarControls(), createBibleReaderTranslationsControl());
+  toolbar.append(previous, next, meta, createInductiveToolbarControls());
+  if (strongSupported) toolbar.append(createBibleStrongControl());
+  toolbar.append(createBibleReaderTranslationsControl());
   toolbar.append(createLegacyBibleChapterButton({
     ...result, bookIndex:result.bookIndex || Number(bibleReaderBookEl.value)
   }));
@@ -2530,6 +2657,7 @@ function renderBibleReaderChapter(result, highlightRef, translations = [], readi
   observations.setAttribute('aria-label', 'Индуктивные наблюдения');
   inductiveObservationsPanel = observations;
   workspace.append(readerMain, observations);
+  if (strongSupported) workspace.append(createBibleStrongPanel(result, translations));
   article.append(crumbs, heading, toolbar, workspace);
   content.append(article);
   updateActiveWorkspaceTab({

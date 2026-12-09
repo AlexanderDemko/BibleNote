@@ -278,6 +278,16 @@ async function loadBiblePageRefTexts(section) {
         ? result.verses.map(verse => verse.text).filter(Boolean).join('\n')
         : '';
       target.textContent = verseText || result.text || 'Текст не найден.';
+      if (result.verses?.some(verse => verse.text)) {
+        target.replaceChildren();
+        for (const verse of result.verses.filter(item => item.text)) {
+          if (target.hasChildNodes()) target.append('\n');
+          const text = document.createElement('span');
+          text.textContent = verse.text;
+          setBibleCopyMetadata(text, result, verse);
+          target.append(text);
+        }
+      }
       target.classList.remove('loading', 'error');
     } catch (error) {
       hasErrors = true;
@@ -451,6 +461,7 @@ function renderBibleTextVerses(result, baseRef, highlightRef = null) {
     line.className = 'bible-context-line';
     const text = document.createElement('div');
     text.className = 'bible-context-text';
+    setBibleCopyMetadata(text, { ...baseRef, ...result }, verse);
     text.textContent = [verse.reference, verse.text].filter(Boolean).join(' ');
     line.append(text, createVerseParallelButton(exactRef));
     if (highlightRef && bibleVerseIsInsideReference(verse, highlightRef)) {

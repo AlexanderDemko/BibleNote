@@ -199,8 +199,19 @@ function convertedMarkup(
 ): { xml: string; recovered: boolean; styled: boolean } {
   const cleanedInput = input.replace(/<\/?(?:pb|p|br|i|j|b|t|n|e|s|u|sup|sub)\b[^>]*$/i, '');
   const embeddedNotes: string[] = [];
+  // MyBible numbers follow their word. Keep a zero-width GRAM anchor so
+  // formatting, punctuation and whitespace stay in their original order.
+  const withStrongNumbers = cleanedInput.replace(/<s\b[^>]*>([\s\S]*?)<\/s\s*>/gi, (_match, value: string) => {
+    counters.strongMarkerOccurrences++;
+    const prefix = context.sourceBookNumber < 470 ? 'H' : 'G';
+    const numbers = decodeEntities(value).trim().split(/[\s,;]+/)
+      .filter(number => /^(?:[HG])?[1-9]\d*$/i.test(number))
+      .map(number => /^[HG]/i.test(number) ? number.toUpperCase() : prefix + number);
+    embeddedNotes.push(numbers.length ? `<GRAM str="${numbers.join(' ')}" />` : '');
+    return `\uE000${embeddedNotes.length - 1}\uE001`;
+  });
   const withPlaceholders = allowFootnotes
-    ? cleanedInput.replace(/<f\b[^>]*>([\s\S]*?)<\/f\s*>/gi, (_match, rawMarker: string) => {
+    ? withStrongNumbers.replace(/<f\b[^>]*>([\s\S]*?)<\/f\s*>/gi, (_match, rawMarker: string) => {
         const marker = decodeEntities(rawMarker.replace(/<[^>]+>/g, '')).trim();
         const footnote = resolveFootnote(context.sourceBookNumber, context.chapter, context.verse, marker);
         let noteBody: string;
@@ -214,7 +225,7 @@ function convertedMarkup(
         embeddedNotes.push(`<NOTE type="x-studynote" ex="${xmlEscape(marker)}">${noteBody}</NOTE>`);
         return `\uE000${embeddedNotes.length - 1}\uE001`;
       })
-    : cleanedInput;
+    : withStrongNumbers;
   const tagPattern = /<\/?([A-Za-z][\w-]*)(?:\s[^>]*)?\/?>/g;
   const stack: OpenTag[] = [];
   let recovered = cleanedInput !== input;
@@ -513,7 +524,7 @@ export async function convertMyBibleModule(options: ConvertMyBibleOptions): Prom
       footnoteRecordsSource: footnotes.length, footnoteRecordsPreserved: usedFootnotes.size, unmarkedFootnotesEmbedded },
     notes: [
       'MyBible formatting is converted to semantic Zefania STYLE/BR/SUP elements.',
-      'Strong-number markers are excluded from visible verse text; the source fingerprint is retained for provenance.',
+      'Strong-number markers are preserved as zero-width GRAM anchors, without changing visible verse text.',
       'Footnote markers are replaced with Zefania NOTE elements when a companion record can be matched.',
       directMappings
         ? `Legacy bridge differences are removed; explicit ${options.verseIdRegistry ?? DEFAULT_VERSE_ID_REGISTRY} mappings are authoritative.`

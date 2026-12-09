@@ -97,6 +97,7 @@ test('converts MyBible text, formatting, footnotes, aliases, and direct mappings
   assert.match(bible ?? '', /<NOTE[^>]*>Footnote body<\/NOTE>/);
   assert.match(bible ?? '', /<BR art="x-p" \/>/);
   assert.doesNotMatch(bible ?? '', />123</);
+  assert.match(bible ?? '', /<GRAM str="H123" \/>/);
   assert.equal(report.source.fileName, 'Fixture.SQLite3');
 });
 
@@ -165,7 +166,7 @@ test('preserves unmarked, duplicate-marker and zero-start range notes without mo
   assert.equal(summary.unmarkedFootnotesEmbedded, 3);
   const zip = await JSZip.loadAsync(fs.readFileSync(summary.outputPath));
   const bible = await zip.file('bible.xml')!.async('string');
-  assert.match(bible, /italic<\/STYLE><!\[CDATA\[ \]\]><NOTE[^>]*ex="\[a\]"/);
+  assert.match(bible, /italic<\/STYLE><!\[CDATA\[ \]\]><GRAM str="H123" \/><NOTE[^>]*ex="\[a\]"/);
   assert.match(bible, /after<NOTE[^>]*>First cross reference<\/NOTE><NOTE[^>]*>Second cross reference<\/NOTE>/);
   assert.match(bible, /vnumber="2"[^\n]*<NOTE[^>]*>Greek ἐνέργεια; Hebrew אֱלֹהִים<\/NOTE>/);
   assert.equal(JSON.parse(await zip.file('footnotes-source.json')!.async('string')).notes.length, 4);

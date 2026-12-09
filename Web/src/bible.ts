@@ -67,6 +67,7 @@ export type BibleParseConfig = {
 };
 
 export type BibleVerseText = {
+  hasStrongNumbers?: boolean;
   module?: string;
   moduleName?: string;
   bookIndex?: number;

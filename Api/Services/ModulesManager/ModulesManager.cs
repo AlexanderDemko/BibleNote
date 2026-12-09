@@ -1,6 +1,9 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
+using System.Xml;
+using System.Xml.Serialization;
 using System.Linq;
 using System.Reflection;
 using BibleNote.Services.Configuration.Contracts;
@@ -96,6 +99,8 @@ namespace BibleNote.Services.ModulesManager
         {
             string moduleDirectory = GetModuleDirectory(moduleShortName);
             string filePath = Path.Combine(moduleDirectory, fileRelativePath);
+            if (!File.Exists(filePath) && fileRelativePath == SystemConstants.BibleContentFileName && File.Exists(filePath + ".gz"))
+                return filePath + ".gz";
             if (!File.Exists(filePath))
                 throw new ModuleNotFoundException($"File '{filePath}' not found.");
 
@@ -381,6 +386,13 @@ namespace BibleNote.Services.ModulesManager
         {
             try
             {
+                if (xmlFilePath.EndsWith(".gz", StringComparison.OrdinalIgnoreCase))
+                {
+                    using var file = File.OpenRead(xmlFilePath);
+                    using var gzip = new GZipStream(file, CompressionMode.Decompress);
+                    using var reader = XmlReader.Create(gzip, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit });
+                    return (T)new XmlSerializer(typeof(T)).Deserialize(reader);
+                }
                 return XmlUtils.LoadFromXmlFile<T>(xmlFilePath);
             }
             catch (Exception ex)

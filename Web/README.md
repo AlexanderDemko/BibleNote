@@ -373,6 +373,24 @@ full-text FTS5 search with highlighted matches, cache status, page metadata, cac
 content, notebook selection for display/search/sync, and background synchronization controls with
 progress reporting. The notebook selection is saved in the browser.
 
+### Strong's dictionary
+
+In the Bible reader, select **Стронг** and click an underlined word to open its Russian
+dictionary entry in the side panel. The bundled **Синодальный перевод со Стронгом** includes
+word links for both Testaments. The Strong button appears only when the primary reading
+translation contains Strong numbers; markup in comparison translations does not enable it.
+
+The panel supports multiple numbers per word, article history, dictionary cross-references,
+manual lookup such as `G26` or `H7225`, and an optional display of numbers. It works offline.
+Strong mode and inductive editing are mutually exclusive; switching modes preserves markings.
+Numbers are display metadata and do not add characters to selected or copied verse text.
+
+The offline data comes from MyBible's `RST+` and `Стр.dictionary` modules. Attribution and source
+hashes are in `assets/strong/provenance.json`. To regenerate after reviewing source updates, run
+`npm run build`, then `node scripts/prepare-strong.mjs <RST+.SQLite3> <Стр.dictionary.SQLite3>`.
+The script normalizes the final Philemon verses to bundled `rst` coordinates and verifies the
+complete coordinate set before writing the compressed module and dictionary.
+
 ### Inductive Bible markings
 
 The built-in Bible reader includes a local-first inductive marking mode. Select a word or phrase,

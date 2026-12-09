@@ -253,6 +253,8 @@ namespace BibleNote.Application.Controllers
 
     public class VerseTextResponse
     {
+        public bool HasStrongNumbers { get; set; }
+
         public string Module { get; set; }
 
         public string ModuleName { get; set; }
@@ -312,6 +314,15 @@ namespace BibleNote.Application.Controllers
         public List<VerseTextBreakResponse> Breaks { get; set; }
 
         public List<VerseFootnoteResponse> Footnotes { get; set; }
+
+        public List<VerseStrongNumberResponse> StrongNumbers { get; set; }
+    }
+
+    public class VerseStrongNumberResponse
+    {
+        public int StartOffset { get; set; }
+        public int EndOffset { get; set; }
+        public List<string> Numbers { get; set; }
     }
 
     public class VerseTextDecorationResponse
