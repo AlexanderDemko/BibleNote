@@ -14,5 +14,10 @@
         public const string CacheDirectoryName = "Cache";
         public const string ModulesDirectoryName = "Modules";
         public const string ModulesPackagesDirectoryName = "ModulesPackages";
+
+        public static string NormalizeModuleShortName(string moduleShortName)
+        {
+            return string.Equals(moduleShortName, "rst-strong", System.StringComparison.OrdinalIgnoreCase) ? "rst" : moduleShortName;
+        }
     }
 }

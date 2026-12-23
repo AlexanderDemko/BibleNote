@@ -2,7 +2,11 @@
   "sources": [
     {
       "url": "https://mybible.zone/repository/modules/RST%2B.zip",
-      "sha256": "62d30f528eae7d68d62c70994e12d58411591a786f84b5158b4c8c492964bd95"
+      "sha256": "62d30f528eae7d68d62c70994e12d58411591a786f84b5158b4c8c492964bd95",
+      "footnotes": {
+        "sha256": "c7fe5b89304073346a372b884a67f0f23c9981b62f8cfd39cc3c79309a50f82d",
+        "count": 109
+      }
     },
     {
       "url": "https://mybible.zone/repository/modules/%D0%A1%D1%82%D1%80.dictionary.zip",

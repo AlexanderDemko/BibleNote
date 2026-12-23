@@ -67,13 +67,15 @@ function pageHtmlFrameSrcdoc(rawHtml, bibleParagraphs, targetParagraphIndexes = 
   const normalizeBibleHref = href => String(href || '').trim()
     .replace(/^https?:\/\/isbtBibleVerse:/i, 'isbtBibleVerse:')
     .replace(/^https?:\/\/bnVerse:/i, 'bnVerse:');
-  const isBibleHref = href => {
+  const bibleHref = href => {
     const value = normalizeBibleHref(href);
-    if (/^(?:isbtBibleVerse|bnVerse):/i.test(value)) return true;
+    const protocol = /^(?:isbtBibleVerse|bnVerse):/i;
+    if (protocol.test(value)) return value;
     try {
-      return /^(?:isbtBibleVerse|bnVerse):/i.test(normalizeBibleHref(decodeURIComponent(value)));
+      const decoded = normalizeBibleHref(decodeURIComponent(value));
+      return protocol.test(decoded) ? decoded : '';
     } catch {
-      return false;
+      return '';
     }
   };
   const isGraphImageSrc = src => {
@@ -105,10 +107,10 @@ function pageHtmlFrameSrcdoc(rawHtml, bibleParagraphs, targetParagraphIndexes = 
   pageFindStyle.textContent = '[data-onenote-page-find],[data-onenote-main-search]{padding:0;background:#f5d76e;color:inherit;border-radius:2px;}[data-onenote-page-find-current],[data-onenote-main-search-current]{background:#c99cff;outline:2px solid #7454a6;outline-offset:1px;}';
   doc.head.append(pageFindStyle);
   for (const link of doc.querySelectorAll('a[href]')) {
-    const href = link.getAttribute('href') || '';
-    if (!isBibleHref(href)) continue;
+    const href = bibleHref(link.getAttribute('href'));
+    if (!href) continue;
     link.setAttribute('data-onenote-bible-href', href);
-    link.setAttribute('href', '#');
+    link.setAttribute('href', href);
     link.setAttribute('target', '_self');
   }
   for (const image of doc.querySelectorAll('img[src]')) {

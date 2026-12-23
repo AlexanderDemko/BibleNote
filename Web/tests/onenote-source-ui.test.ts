@@ -26,7 +26,6 @@ test('settings and first-run wizard expose generic data source names', () => {
   assert.equal(html.includes('Azure Client ID'), false);
   assert.equal(html.includes('<summary>Источники данных</summary>'), true);
   assert.equal(html.includes('<option value="graph">OneNote Cloud</option>'), true);
-  assert.equal(html.includes('<option value="com">OneNote Local</option>'), true);
   assert.equal(html.includes('<option value="folder">Папка</option>'), true);
   assert.equal(html.includes('<summary>Доступ к OneNote</summary>'), false);
   assert.equal(html.includes('id="folderSourcePaths"'), true);

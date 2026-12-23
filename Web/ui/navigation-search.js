@@ -10,6 +10,10 @@ function pageIdFromUrl() {
   return new URLSearchParams(location.search).get('pageId');
 }
 
+function normalizeBibleModule(module) {
+  return module?.toLowerCase() === 'rst-strong' ? 'rst' : module;
+}
+
 function bibleLocationFromUrl() {
   const prefix = '/bible/';
   if (!location.pathname.startsWith(prefix)) return null;
@@ -17,7 +21,7 @@ function bibleLocationFromUrl() {
   if (parts.length < 3) return null;
   const params = new URLSearchParams(location.search);
   try {
-    const module = decodeURIComponent(parts[0]);
+    const module = normalizeBibleModule(decodeURIComponent(parts[0]));
     const bookIndex = Number(decodeURIComponent(parts[1]));
     const chapter = Number(decodeURIComponent(parts[2]));
     const verse = Number(params.get('verse') || '');

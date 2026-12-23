@@ -1,6 +1,9 @@
 import { test, expect } from '../../fixtures/app.fixture.js';
+import { cacheUiPageHtml } from '../../../src/cache-ui-assets.js';
 
-test('@settings можно одновременно добавить несколько источников данных и удалить любой из них', async ({ appPage: page }) => {
+test('@settings можно одновременно добавить несколько источников данных и удалить любой из них', async ({ app, appPage: page }) => {
+  await page.route(`${app.baseUrl}/`, route => route.fulfill({ contentType:'text/html', body:cacheUiPageHtml('win32') }));
+  await page.reload();
   let configuredSources = [
     { id:'source:com', type:'com', displayName:'OneNote Local' },
     { id:'source:folder:notes', type:'folder', displayName:'Notes', folderPaths:['C:\\Notes'] }
@@ -90,6 +93,29 @@ test('@settings можно одновременно добавить неско�
   await sources.locator('.data-source-card').filter({ hasText:'Notes' }).getByRole('button', { name:/Удалить источник/ }).click();
   await expect(sources.locator('.data-source-card')).toHaveCount(3);
   await expect(sources.locator('.data-source-card').filter({ hasText:'Notes' })).toHaveCount(0);
+});
+
+test('@settings на macOS OneNote Local недоступен для выбора', async ({ app, page }) => {
+  await page.route(`${app.baseUrl}/`, route => route.fulfill({ contentType:'text/html', body:cacheUiPageHtml('darwin') }));
+  await page.route('**/api/system/onenote-integration', route => route.fulfill({ json:{ platform:'darwin', available:false } }));
+  await page.route('**/api/onenote/access-settings', route => route.fulfill({
+    json:{ dataSource:'com', sources:[{ id:'source:com', type:'com', displayName:'OneNote Local' }] }
+  }));
+  await page.goto(app.baseUrl);
+
+  const wizard = page.locator('#setupWizardDialog');
+  await expect(wizard).toBeVisible();
+  await expect(wizard.locator('#setupOneNoteDataSource option')).toHaveText(['OneNote Cloud', 'Папка']);
+  await expect(wizard.locator('#setupOneNoteDataSource')).toHaveValue('graph');
+
+  await page.evaluate(() => localStorage.setItem('biblenote.setupWizardDone', 'true'));
+  await page.reload();
+  await page.locator('#openSettings').click();
+  const sources = page.locator('#settingsDialog details.data-source-settings');
+  await sources.locator('> summary').click();
+  await expect(sources.locator('#oneNoteDataSource option')).toHaveText(['OneNote Cloud', 'Папка']);
+  await expect(sources.getByRole('button', { name:'Удалить источник «OneNote Local»' })).toBeVisible();
+  await expect(sources.getByRole('button', { name:'Изменить источник «OneNote Local»' })).toHaveCount(0);
 });
 
 test('@settings тема сохраняется и применяется при следующей загрузке', async ({ appPage: page }) => {
@@ -194,6 +220,68 @@ test('@settings журнал сохраняет строки и показыва
   await expect(page.locator('#logStatus')).toContainText('Не удалось обновить историю');
   await expect(page.locator('#logList .sync-history-row')).toHaveCount(1);
   await expect(page.locator('#content .error-box')).toHaveCount(0);
+});
+
+test('@settings мастер копирует код входа и сохраняет его выделение при опросе', async ({ app, context, page }) => {
+  const login = { status:'waiting', userCode:'E2ECODE01', verificationUri:'https://microsoft.com/devicelogin' };
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin:app.baseUrl });
+  let started = false;
+  await page.route('**/api/onenote/login/start', route => {
+    started = true;
+    return route.fulfill({ json:login });
+  });
+  await page.route('**/api/onenote/login/status', route => route.fulfill({ json:started ? login : { status:'idle' } }));
+  await page.goto(app.baseUrl);
+  const wizard = page.locator('#setupWizardDialog');
+  await wizard.getByRole('button', { name:'Войти в Microsoft' }).click();
+  const code = wizard.locator('#setupMicrosoftUserCode');
+  await expect(code).toHaveText(login.userCode);
+  const copy = wizard.locator('#setupCopyMicrosoftCode');
+  await copy.click();
+  await expect(copy).toHaveText('Скопировано');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(login.userCode);
+
+  await code.evaluate(element => {
+    const selection = window.getSelection()!;
+    selection.selectAllChildren(element);
+  });
+  await page.waitForResponse('**/api/onenote/login/status');
+  await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe(login.userCode);
+  await expect(copy).toHaveText('Скопировано');
+});
+
+test('@settings мастер загружает встроенные переводы при переходе к выбору', async ({ app, page }) => {
+  let modulesReady = false;
+  let releaseModules!:() => void;
+  const moduleGate = new Promise<void>(resolve => { releaseModules = resolve; });
+  await page.route('**/api/onenote/login/status', route => route.fulfill({ json:{ status:'success' } }));
+  await page.route('**/api/onenote/remote-notebooks', route => route.fulfill({ json:{ notebooks:[] } }));
+  await page.route('**/api/biblenote/health', route => route.fulfill({ json:{ available:false } }));
+  await page.route('**/api/biblenote/modules', async route => {
+    if (!modulesReady) {
+      await route.fulfill({ json:{ available:false, modules:[] } });
+      return;
+    }
+    await moduleGate;
+    await route.continue();
+  });
+  try {
+    await page.goto(app.baseUrl);
+    const wizard = page.locator('#setupWizardDialog');
+    await expect(wizard.locator('#setupMicrosoftAccount')).toHaveText('OneNote подключён.');
+    modulesReady = true;
+    const next = wizard.locator('#setupWizardNext');
+    await next.click();
+    await expect(wizard.locator('#setupWizardStatus')).toHaveText('Загрузка переводов Библии…');
+    await expect(next).toBeDisabled();
+    releaseModules();
+    const modules = wizard.getByLabel('Основной перевод');
+    await expect(modules.locator('option')).toHaveText(['Русский синодальный', 'King James Version']);
+    await expect(modules).toHaveValue('rst');
+    await expect(next).toBeEnabled();
+  } finally {
+    releaseModules();
+  }
 });
 
 test('@settings визард скрывает подключение и при существующем кеше выбирает быстрое обновление', async ({ app, context, page }) => {

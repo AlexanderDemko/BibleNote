@@ -58,6 +58,9 @@ test('@bible copying multiple verses cites the selected range and leaves other t
   await page.goto(`${app.baseUrl}/bible/rst/43/1`);
   await expect(page.locator('#bible-verse-1-3')).toBeVisible();
   const copied = await copySelection(page, '#bible-verse-1-1 .bible-reader-verse-text', '#bible-verse-1-3 .bible-reader-verse-text');
+  const selection = await page.evaluate(() => window.getSelection()!.toString());
+  expect(selection).toContain('Оно было в начале у Бога.');
+  expect(selection).not.toContain('⇄');
   expect(copied.text).toContain('(Ин 1:1–3)');
   expect(copied.html).toContain('<em>(Ин 1:1–3)</em>');
   expect(copied.text).toContain('знак < не должен');
@@ -69,9 +72,26 @@ test('@bible copying multiple verses cites the selected range and leaves other t
 test('@bible copying from the verse popup cites the actual selected verse', async ({ app, appPage:page }) => {
   await page.goto(`${app.baseUrl}/?bibleVersePopup=1&openBibleRef=${encodeURIComponent('bnVerse:rst/43 3:16;Ин 3:16')}`);
   await expect(page.locator('.bible-context-text').first()).toContainText('В начале было Слово');
+  const translation = page.locator('#bibleTextMeta');
+  await expect(translation).toHaveText('Русский синодальный');
+  const titleBounds = (await page.locator('#bibleTextTitle').boundingBox())!;
+  const translationBounds = (await translation.boundingBox())!;
+  expect(translationBounds.x).toBeGreaterThan(titleBounds.x + titleBounds.width);
+  expect(translationBounds.y).toBeLessThan(titleBounds.y + titleBounds.height);
+  await expect(page.locator('.bible-context-line > .bible-reader-verse-number')).toHaveText(['3:1', '3:2', '3:3']);
   const copied = await copySelection(page, '.bible-context-text');
-  expect(copied.text).toContain('(Ин 3:1)');
-  expect(copied.text).not.toContain('3:16');
+  expect(copied.text).toBe('В начале было Слово, и Слово было у Бога.\n\n(Ин 3:1)');
+
+  const firstText = '.bible-context-line:nth-child(1) .bible-context-text';
+  const lastText = '.bible-context-line:nth-child(3) .bible-context-text';
+  const [first, last] = await Promise.all([page.locator(firstText).boundingBox(), page.locator(lastText).boundingBox()]);
+  expect(first!.x).toBeCloseTo(last!.x, 0);
+  const range = await copySelection(page, firstText, lastText);
+  const selection = await page.evaluate(() => window.getSelection()!.toString());
+  expect(selection).toContain('Оно было в начале у Бога.');
+  expect(selection).not.toMatch(/3:[123]/);
+  expect(range.text).toContain('(Ин 3:1–3)');
+  expect(range.text).not.toMatch(/3:[123] [А-ЯЁ]/);
 });
 
 test('@bible copying a mapped translation uses its own translation and coordinates', async ({ app, appPage:page }) => {

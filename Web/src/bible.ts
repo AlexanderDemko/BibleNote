@@ -2,6 +2,10 @@ import { runtimeLog } from './runtime-logging.js';
 
 export const bibleParserVersion = 'biblenote-http-v10';
 
+export function normalizeBibleModule(module: string): string {
+  return module.toLowerCase() === 'rst-strong' ? 'rst' : module;
+}
+
 export type BibleReference = {
   originalText?: string;
   normalized?: string;
@@ -105,6 +109,7 @@ export function bibleParseConfigFromEnv(overrides: Partial<BibleParseConfig> = {
     Object.fromEntries(Object.entries(overrides).filter(([, value]) => value !== undefined))
   );
   merged.apiUrl = merged.apiUrl.replace(/\/+$/, '');
+  merged.module = normalizeBibleModule(merged.module);
   return merged;
 }
 

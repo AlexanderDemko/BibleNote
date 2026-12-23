@@ -32,6 +32,7 @@ namespace BibleNote.Services.ModulesManager
 
         public XMLBIBLE GetBibleContent(string moduleShortName)
         {
+            moduleShortName = SystemConstants.NormalizeModuleShortName(moduleShortName);
             lock (_locker)
             {
                 if (!_biblesContent.TryGetValue(moduleShortName, out XMLBIBLE bibleContent))

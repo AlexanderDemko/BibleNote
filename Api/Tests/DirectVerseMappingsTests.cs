@@ -152,7 +152,7 @@ namespace BibleNote.Tests
   </BibleDirectVerseMappings>";
                 manifest = manifest.Replace("  <BibleStructure", directMappings + Environment.NewLine + "  <BibleStructure");
                 File.WriteAllText(Path.Combine(folder, "manifest.xml"), manifest);
-                File.Copy(ResolveApiFilePath("Modules", "rst", "bible.xml"), Path.Combine(folder, "bible.xml"));
+                File.Copy(ResolveApiFilePath("Modules", "rst", "bible.xml.gz"), Path.Combine(folder, "bible.xml.gz"));
                 ZipFile.CreateFromDirectory(folder, packagePath);
                 return packagePath;
             }

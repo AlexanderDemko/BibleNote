@@ -58,13 +58,15 @@
   <dialog id="bibleTextDialog" class="bible-text-dialog">
     <div class="bible-text-body">
       <div class="bible-text-header">
-        <h2 id="bibleTextTitle">Библейская ссылка</h2>
+        <div class="bible-text-heading">
+          <h2 id="bibleTextTitle">Библейская ссылка</h2>
+          <div id="bibleTextMeta" class="bible-text-meta"></div>
+        </div>
         <div class="bible-text-nav" aria-label="История библейских ссылок">
           <button id="bibleTextBack" class="bible-text-nav-button" type="button" title="Назад" aria-label="Назад">‹</button>
           <button id="bibleTextForward" class="bible-text-nav-button" type="button" title="Вперед" aria-label="Вперед">›</button>
         </div>
       </div>
-      <div id="bibleTextMeta" class="bible-text-meta"></div>
       <div id="bibleTextContent" class="bible-text-content"></div>
       <div class="bible-text-footer">
         <div class="bible-text-actions" aria-label="Действия с библейской ссылкой">
@@ -338,7 +340,10 @@
             <button id="setupMicrosoftLogin" class="dialog-button primary setup-wizard-main-action" type="button">Войти в Microsoft</button>
             <div id="setupMicrosoftDeviceCode" class="setup-device-code" hidden>
               <span>Код для входа</span>
-              <strong id="setupMicrosoftUserCode"></strong>
+              <div class="setup-device-code-value">
+                <strong id="setupMicrosoftUserCode"></strong>
+                <button id="setupCopyMicrosoftCode" class="small-button" type="button" aria-live="polite">Копировать</button>
+              </div>
               <button id="setupOpenMicrosoftLogin" class="small-button" type="button">Открыть страницу входа</button>
             </div>
           </div>
@@ -451,10 +456,10 @@
         <summary id="bibleReaderSummary">Библия</summary>
         <div class="bible-reader-controls">
           <select id="bibleReaderModule" class="bible-reader-select" title="Перевод чтения (основной перевод меняется в настройках)" aria-label="Перевод чтения"></select>
-          <select id="bibleReaderBook" class="bible-reader-select book" title="Книга"></select>
           <div class="bible-reader-row">
-            <button id="bibleReaderPrev" class="small-button" type="button" title="Предыдущая глава">←</button>
+            <select id="bibleReaderBook" class="bible-reader-select book" title="Книга"></select>
             <select id="bibleReaderChapter" class="bible-reader-select chapter" title="Глава"></select>
+            <button id="bibleReaderPrev" class="small-button" type="button" title="Предыдущая глава">←</button>
             <button id="bibleReaderNext" class="small-button" type="button" title="Следующая глава">→</button>
           </div>
           <div id="bibleReaderStatus" class="sync-state"></div>
@@ -516,8 +521,18 @@
           <button id="notesRecentView" class="notes-view-button" type="button" role="tab" aria-controls="tree">Последние</button>
         </div>
         <div class="tree-shell">
-          <nav id="tree" class="tree" aria-label="Структура заметок"></nav>
-          <div id="treeScrollbar" class="custom-scrollbar" role="scrollbar" aria-label="Прокрутка списка заметок" aria-controls="tree" tabindex="0"><div class="custom-scrollbar-thumb"></div></div>
+          <div id="searchResultsToolbar" class="search-results-toolbar" hidden>
+            <select id="searchSourceFilter" class="search-source-filter" aria-label="Источник" aria-controls="tree"></select>
+            <span id="searchResultsScope" class="search-results-scope" hidden></span>
+            <div id="searchViewSwitch" class="search-view-switch" role="group" aria-label="Порядок результатов поиска" hidden>
+              <button class="search-view-button" type="button" value="structure">Структура</button>
+              <button class="search-view-button" type="button" value="weight">Вес</button>
+            </div>
+          </div>
+          <div class="tree-scroll-area">
+            <nav id="tree" class="tree" aria-label="Структура заметок"></nav>
+            <div id="treeScrollbar" class="custom-scrollbar" role="scrollbar" aria-label="Прокрутка списка заметок" aria-controls="tree" tabindex="0"><div class="custom-scrollbar-thumb"></div></div>
+          </div>
         </div>
       </details>
       <button id="status" class="sidebar-footer" type="button">Загрузка статуса…</button>

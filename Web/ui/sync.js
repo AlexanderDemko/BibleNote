@@ -609,7 +609,8 @@ async function initializeApp() {
     await openExternalBibleRefFromUrl();
     workspaceSessionReady = true;
     saveWorkspaceSession();
-    openSetupWizardIfNeeded().catch(error => console.warn(error));
+    const openedCachedNote = initialPageId && selectedPageId === initialPageId && activeWorkspaceTab()?.focusPage;
+    if (!openedCachedNote) openSetupWizardIfNeeded().catch(error => console.warn(error));
   } catch (error) {
     showError(error);
   }

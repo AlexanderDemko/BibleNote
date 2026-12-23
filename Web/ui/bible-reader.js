@@ -1765,7 +1765,7 @@ function bibleReaderSavedState() {
   localStorage.removeItem('biblenote.reader.emptyChapterDefault');
   const savedChapter = Number(sessionStorage.getItem('biblenote.reader.chapter') || '');
   return {
-    module:localStorage.getItem('biblenote.reader.module') || currentBibleModule(),
+    module:normalizeBibleModule(localStorage.getItem('biblenote.reader.module')) || currentBibleModule(),
     bookIndex:Number(localStorage.getItem('biblenote.reader.bookIndex') || '40') || 40,
     chapter:Number.isInteger(savedChapter) && savedChapter > 0 ? savedChapter : undefined,
     verse:Number(sessionStorage.getItem('biblenote.reader.verse') || '0') || undefined
@@ -1796,7 +1796,7 @@ function storedBibleReaderTranslationModules(primaryModule) {
   let saved = [];
   try {
     const value = JSON.parse(localStorage.getItem('biblenote.reader.translationModules') || '[]');
-    if (Array.isArray(value)) saved = value.filter(item => typeof item === 'string');
+    if (Array.isArray(value)) saved = value.filter(item => typeof item === 'string').map(normalizeBibleModule);
   } catch {
     // Ignore malformed state left by an older or interrupted session.
   }
@@ -1839,14 +1839,10 @@ function updateBibleReaderNavButtons() {
 
 function fillBibleReaderChapters(preferredChapter) {
   const book = selectedBibleReaderBook();
-  bibleReaderChapterEl.replaceChildren();
-  const preferred = Number(preferredChapter);
-  const hasPreferred = Number.isInteger(preferred) && preferred > 0;
-  const placeholder = document.createElement('option');
-  placeholder.value = '';
-  placeholder.textContent = 'Глава';
-  placeholder.selected = !hasPreferred;
-  bibleReaderChapterEl.append(placeholder);
+  const placeholder = new Option('Глава', '');
+  placeholder.hidden = true;
+  placeholder.disabled = true;
+  bibleReaderChapterEl.replaceChildren(placeholder);
   const chapters = Array.isArray(book?.chapters) && book.chapters.length > 0
     ? book.chapters
     : Array.from({ length:Number(book?.chapterCount || 0) }, (_, index) => index + 1);
@@ -1854,9 +1850,10 @@ function fillBibleReaderChapters(preferredChapter) {
     const option = document.createElement('option');
     option.value = String(chapter);
     option.textContent = String(chapter);
-    option.selected = Number(chapter) === preferred;
     bibleReaderChapterEl.append(option);
   }
+  const preferred = Number(preferredChapter);
+  bibleReaderChapterEl.selectedIndex = chapters.findIndex(chapter => Number(chapter) === preferred) + 1;
   bibleReaderChapterEl.disabled = chapters.length === 0;
   updateBibleReaderNavButtons();
 }
@@ -2070,7 +2067,7 @@ async function showBibleReaderVerseNotes(ref) {
   rememberSearch(query);
   const notesPanel = document.querySelector('.notes-panel');
   if (notesPanel) notesPanel.setAttribute('open', '');
-  await renderSearch(query, { bibleModule:ref.module });
+  await renderSearch(query, { bibleModule:ref.module, resetSourceFilter:true });
 }
 
 function showBibleReaderActionError(error) {
@@ -2565,26 +2562,30 @@ function renderBibleReaderChapter(result, highlightRef, translations = [], readi
   article.classList.toggle('strong-mode', bibleStrongEnabled);
   article.classList.toggle('strong-show-numbers', bibleStrongNumbersVisible);
   article.classList.toggle('comparison', translations.length > 0);
-  const crumbs = document.createElement('div');
-  crumbs.className = 'breadcrumbs';
-  crumbs.textContent = translations.length > 0
-    ? 'Библия / ' + (translations.length + 1) + ' перевода'
-    : ['Библия', result.moduleName || result.module].filter(Boolean).join(' / ');
-  const title = document.createElement('h2');
-  title.textContent = [result.bookName || selectedBibleReaderBook()?.name || 'Книга', result.chapter].filter(Boolean).join(' ');
-  const heading = document.createElement('div');
-  heading.className = 'page-heading';
-  const headingActions = document.createElement('div');
-  headingActions.className = 'page-heading-actions';
-  headingActions.append(createViewHistoryButtons());
-  heading.append(title, headingActions);
-  const toolbar = document.createElement('div');
+  const toolbar = document.createElement('header');
   toolbar.className = 'bible-reader-toolbar';
+  const heading = document.createElement('div');
+  heading.className = 'bible-reader-heading';
+  const title = document.createElement('h2');
+  const bookName = result.bookName || selectedBibleReaderBook()?.name || 'Книга';
+  title.textContent = result.chapter ? bookName + '\u00a0' + result.chapter : bookName;
+  const translationLabel = document.createElement('span');
+  translationLabel.className = 'bible-reader-module-label';
+  translationLabel.textContent = translations.length > 0
+    ? (translations.length + 1) + ' перевода'
+    : result.moduleName || result.module;
+  translationLabel.title = translationLabel.textContent;
+
+  const chapterNavigation = document.createElement('div');
+  chapterNavigation.className = 'bible-reader-chapter-nav';
+  chapterNavigation.setAttribute('role', 'group');
+  chapterNavigation.setAttribute('aria-label', 'Переход между главами');
   const previous = document.createElement('button');
   previous.className = 'bible-reader-nav-button';
   previous.type = 'button';
   previous.textContent = '←';
   previous.title = 'Предыдущая глава';
+  previous.setAttribute('aria-label', previous.title);
   previous.disabled = bibleReaderPrevButton.disabled;
   previous.addEventListener('click', () => stepBibleReaderChapter(-1).catch(showError));
   const next = document.createElement('button');
@@ -2592,17 +2593,26 @@ function renderBibleReaderChapter(result, highlightRef, translations = [], readi
   next.type = 'button';
   next.textContent = '→';
   next.title = 'Следующая глава';
+  next.setAttribute('aria-label', next.title);
   next.disabled = bibleReaderNextButton.disabled;
   next.addEventListener('click', () => stepBibleReaderChapter(1).catch(showError));
-  const meta = document.createElement('div');
-  meta.className = 'bible-text-meta';
-  meta.textContent = result.reference || '';
-  toolbar.append(previous, next, meta, createInductiveToolbarControls());
-  if (strongSupported) toolbar.append(createBibleStrongControl());
-  toolbar.append(createBibleReaderTranslationsControl());
-  toolbar.append(createLegacyBibleChapterButton({
+  chapterNavigation.append(previous, next);
+  heading.append(title, translationLabel);
+
+  const controls = document.createElement('div');
+  controls.className = 'bible-reader-toolbar-controls';
+  const historyNavigation = document.createElement('div');
+  historyNavigation.className = 'bible-reader-history';
+  historyNavigation.setAttribute('role', 'group');
+  historyNavigation.setAttribute('aria-label', 'История переходов');
+  historyNavigation.append(createViewHistoryButtons());
+  controls.append(chapterNavigation, historyNavigation, createInductiveToolbarControls());
+  if (strongSupported) controls.append(createBibleStrongControl());
+  controls.append(createBibleReaderTranslationsControl());
+  controls.append(createLegacyBibleChapterButton({
     ...result, bookIndex:result.bookIndex || Number(bibleReaderBookEl.value)
   }));
+  toolbar.append(heading, controls);
   const versesEl = document.createElement('div');
   versesEl.className = 'bible-reader-verses';
   let firstHighlighted = null;
@@ -2658,7 +2668,7 @@ function renderBibleReaderChapter(result, highlightRef, translations = [], readi
   inductiveObservationsPanel = observations;
   workspace.append(readerMain, observations);
   if (strongSupported) workspace.append(createBibleStrongPanel(result, translations));
-  article.append(crumbs, heading, toolbar, workspace);
+  article.append(toolbar, workspace);
   content.append(article);
   updateActiveWorkspaceTab({
     type:'bible',
@@ -2763,7 +2773,6 @@ async function openBibleReaderChapter(options = {}) {
     currentWorkspaceTab.needsBibleReload = true;
     return;
   }
-  bibleReaderSummaryEl.textContent = 'Библия: ' + (result.bookShortName || location.book.shortName || location.book.name) + ' ' + location.chapter;
   bibleReaderStatusEl.textContent = '';
   const highlightRef = options.ref || (options.verse ? {
     module:location.module,
@@ -2810,15 +2819,16 @@ async function stepBibleReaderChapter(delta) {
 
 async function openBibleReaderLocation(location, options = {}) {
   if (!location?.module || !location?.bookIndex || !location?.chapter) return;
+  const module = normalizeBibleModule(location.module);
   if (bibleReaderModulesPromise) await bibleReaderModulesPromise;
   else if (!bibleReaderModules.length) await refreshBibleReaderModules();
-  if (bibleReaderModuleEl.disabled || !bibleReaderModules.some(module => module.shortName === location.module)) {
+  if (bibleReaderModuleEl.disabled || !bibleReaderModules.some(item => item.shortName === module)) {
     throw new Error(bibleReaderStatusEl.textContent || 'Выбранный перевод Библии недоступен.');
   }
   prepareWorkspaceTabForBible(options);
-  if (bibleReaderModuleEl.value !== location.module) {
-    bibleReaderModuleEl.value = location.module;
-    localStorage.setItem('biblenote.reader.module', location.module);
+  if (bibleReaderModuleEl.value !== module) {
+    bibleReaderModuleEl.value = module;
+    localStorage.setItem('biblenote.reader.module', module);
     await refreshBibleReaderBooks(Number(location.bookIndex), Number(location.chapter));
   } else if (bibleReaderBookEl.disabled || Number(bibleReaderBookEl.value) !== Number(location.bookIndex)) {
     await refreshBibleReaderBooks(Number(location.bookIndex), Number(location.chapter));
@@ -2833,7 +2843,7 @@ async function openBibleReaderLocation(location, options = {}) {
     updateUrl:options.updateUrl,
     replaceUrl:options.replaceUrl,
     ref:location.verse ? {
-      module:location.module,
+      module,
       bookIndex:Number(location.bookIndex),
       chapter:Number(location.chapter),
       verse:Number(location.verse),
@@ -2882,8 +2892,10 @@ bibleReaderModuleEl.addEventListener('change', () => {
   applyBibleReaderModule(bibleReaderModuleEl.value).catch(showError);
 });
 bibleReaderBookEl.addEventListener('change', () => {
-  fillBibleReaderChapters(undefined);
+  const firstChapter = selectedBibleReaderBook()?.chapters?.[0] ?? 1;
+  fillBibleReaderChapters(firstChapter);
   saveBibleReaderState();
+  if (Number(bibleReaderChapterEl.value) > 0) openBibleReaderChapter().catch(showError);
 });
 bibleReaderChapterEl.addEventListener('change', () => {
   updateBibleReaderNavButtons();

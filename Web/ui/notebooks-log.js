@@ -1,25 +1,16 @@
-function selectedNotebookIds() {
+function selectedNotebookIds(sourceId) {
+  const sources = sourceId ? dataSourcesCache.filter(source => source.id === sourceId) : dataSourcesCache;
   const selected = new Set();
-  for (const source of dataSourcesCache) {
-    if (source.type === 'folder') {
-      for (const notebook of source.notebooks || []) selected.add(notebook.id);
-      continue;
-    }
+  for (const source of sources) {
     if (Array.isArray(source.notebooks)) {
       for (const notebook of source.notebooks) selected.add(notebook.id);
+    } else if (source.type === 'graph' || source.type === 'com') {
+      for (const notebook of notebooksCache) {
+        if (notebook.sourceType === source.type) selected.add(notebook.id);
+      }
     }
   }
-  for (const notebook of selectableOneNoteNotebooks()) selected.add(notebook.id);
   return [...selected];
-}
-
-function selectableOneNoteNotebooks() {
-  return notebooksCache.filter(notebook => {
-    if (notebook.sourceType !== 'graph' && notebook.sourceType !== 'com') return false;
-    const source = dataSourcesCache.find(item => item.type === notebook.sourceType);
-    if (!source) return false;
-    return !Array.isArray(source.notebooks) || source.notebooks.some(item => item.id === notebook.id);
-  });
 }
 
 function saveNotebookSelection() {

@@ -97,7 +97,7 @@ namespace BibleNote.Services.ModulesManager
 
         private string GetModuleFilePath(string moduleShortName, string fileRelativePath)
         {
-            string moduleDirectory = GetModuleDirectory(moduleShortName);
+            string moduleDirectory = GetModuleDirectory(SystemConstants.NormalizeModuleShortName(moduleShortName));
             string filePath = Path.Combine(moduleDirectory, fileRelativePath);
             if (!File.Exists(filePath) && fileRelativePath == SystemConstants.BibleContentFileName && File.Exists(filePath + ".gz"))
                 return filePath + ".gz";
@@ -149,11 +149,15 @@ namespace BibleNote.Services.ModulesManager
         {
             var result = new List<ModuleInfo>();
 
-            foreach (string moduleName in Directory.GetDirectories(GetModulesDirectory(), "*", SearchOption.TopDirectoryOnly))
+            foreach (string directory in Directory.GetDirectories(GetModulesDirectory(), "*", SearchOption.TopDirectoryOnly))
             {
+                var moduleName = Path.GetFileName(directory);
+                if (SystemConstants.NormalizeModuleShortName(moduleName) != moduleName)
+                    continue;
+
                 try
                 {
-                    result.Add(GetModuleInfo(Path.GetFileName(moduleName)));
+                    result.Add(GetModuleInfo(moduleName));
                 }
                 catch
                 {

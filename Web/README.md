@@ -341,9 +341,9 @@ it or `--no-footnotes` to disable discovery. It converts italic, bold/emphasis, 
 translator-added text, words of Jesus, superscript/subscript, and paragraph/line breaks to semantic
 Zefania elements. MyBible footnote markers become `NOTE` elements, using a unique same-book marker
 fallback for the known modules whose companion coordinates differ. Cross-nested MyBible markup is
-closed safely so the generated `bible.xml` remains well-formed. Strong-number markers are currently
-removed from visible text because BibleNote has no Strong lexicon UI yet; their count and the source
-SHA-256 remain in `conversion-report.json` inside the package.
+closed safely so the generated `bible.xml` remains well-formed. The converter stores Strong numbers
+as `GRAM` markup for dictionary lookup. Their count and the source SHA-256 are recorded in
+`conversion-report.json` inside the package.
 
 Use `--all-footnotes` to preserve every companion record, including cross references without
 inline markers. Such records appear at the end of their source verse (or a verse in the declared
@@ -376,7 +376,7 @@ progress reporting. The notebook selection is saved in the browser.
 ### Strong's dictionary
 
 In the Bible reader, select **Стронг** and click an underlined word to open its Russian
-dictionary entry in the side panel. The bundled **Синодальный перевод со Стронгом** includes
+dictionary entry in the side panel. The bundled **Русский синодальный перевод** (`rst`) includes
 word links for both Testaments. The Strong button appears only when the primary reading
 translation contains Strong numbers; markup in comparison translations does not enable it.
 
@@ -388,8 +388,9 @@ Numbers are display metadata and do not add characters to selected or copied ver
 The offline data comes from MyBible's `RST+` and `Стр.dictionary` modules. Attribution and source
 hashes are in `assets/strong/provenance.json`. To regenerate after reviewing source updates, run
 `npm run build`, then `node scripts/prepare-strong.mjs <RST+.SQLite3> <Стр.dictionary.SQLite3>`.
-The script normalizes the final Philemon verses to bundled `rst` coordinates and verifies the
-complete coordinate set before writing the compressed module and dictionary.
+Keep `RST+.commentaries.SQLite3` beside the Bible source or pass its path as the third argument.
+The script normalizes the final Philemon verses to bundled `rst` coordinates, verifies the
+complete coordinate set, and transfers the numbers and footnotes into the existing RST text.
 
 ### Inductive Bible markings
 

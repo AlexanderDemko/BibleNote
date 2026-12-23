@@ -44,8 +44,15 @@ for (const mode of ['word', 'onenote']) {
       await page.route('**/api/page-html?**', route => route.fulfill({ json:{ html } }));
       await page.evaluate(theme => localStorage.setItem('onenote.theme', theme), theme);
       await page.goto(`${app.baseUrl}/page/page-grace`);
+      await expect(page.locator('#status')).not.toContainText('Загрузка');
+      await page.locator('#search').fill('В начале было Слово');
+      const sourceFilter = page.getByRole('combobox', { name:'Источник', exact:true });
+      await sourceFilter.selectOption({ label:'Библия' });
       // Follow the common-notes action and exercise the real paired-reference search route.
-      const responsePromise = page.waitForResponse(response => new URL(response.url()).pathname === '/api/search');
+      const responsePromise = page.waitForResponse(response => {
+        const url = new URL(response.url());
+        return url.pathname === '/api/search' && url.searchParams.get('q') === 'Ин 3:16; Мф 19:3-5';
+      });
       await page.evaluate(async () => {
         await (window as typeof window & {
           showParallelPairNotes:(first:Record<string, unknown>, second:Record<string, unknown>) => Promise<void>;
@@ -54,6 +61,7 @@ for (const mode of ['word', 'onenote']) {
           { normalizedRef:'Мф 19:3-5', module:'rst', bookIndex:40, chapter:19, verse:3, topVerse:5 }
         );
       });
+      await expect(sourceFilter).toHaveValue('');
       const results = await (await responsePromise).json();
       const result = results.find((item: { id:string }) => item.id === 'page-grace');
       expect(result.bibleOccurrences).toEqual([

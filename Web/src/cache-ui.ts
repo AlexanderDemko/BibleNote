@@ -633,7 +633,7 @@ function page(response: ServerResponse): void {
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY'
   });
-  response.end(cacheUiPageHtml);
+  response.end(cacheUiPageHtml());
 }
 
 function required(url: URL, name: string): string {

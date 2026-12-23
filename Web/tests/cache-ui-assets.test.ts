@@ -21,7 +21,7 @@ function uiFunction(file: string, name: string, context: Record<string, unknown>
 }
 
 test('cache UI page references only packaged UI assets', () => {
-  const html = cacheUiPageHtml.toString('utf8');
+  const html = cacheUiPageHtml().toString('utf8');
   const assetPaths = [...html.matchAll(/(?:href|src)="(\/ui\/[^"]+)"/g)].map(match => match[1]);
 
   assert.ok(assetPaths.length > 1);
@@ -739,7 +739,6 @@ test('notes panel can switch between the OneNote structure and recent pages', ()
   assert.equal(treePages.includes('typeIcons.append(sourceTypeIcon(sourceType))'), true);
   assert.equal(treePages.includes('fileTypeIcon(page.fileExtension, sourceType)'), true);
   assert.equal(styles.includes('.recent-page-type-icons .file-type-icon'), true);
-  assert.equal(treePages.includes('notesViewSwitch.hidden = Boolean(activeSearchQuery)'), true);
   assert.equal(styles.includes('.notes-view-switch[hidden] { display:none !important; }'), true);
   assert.equal(styles.includes('top:8px; right:2px; display:flex'), true);
   assert.equal(styles.includes('.notes-panel[open] > .tree-shell { position:absolute; left:0; right:0; top:42px;'), true);
@@ -1053,7 +1052,6 @@ test('parallel reference drawer and search assets are packaged', () => {
   assert.equal(bibleReferences.includes('if (bibleTextDialog.open) bibleTextDialog.close();'), true);
   assert.equal(bibleReferences.includes('topVerse:verseNumber'), true);
   assert.equal(bibleReferences.includes(".join('; ');"), true);
-  assert.equal(bibleReferences.includes('await renderSearch(query);'), true);
   assert.equal(bibleReferences.includes("weightMetric.title = 'Вес связи: ' + weight"), true);
   assert.equal(bibleReferences.includes("notesButton.title = 'Общие заметки: ' + commonNotes"), true);
   assert.equal(bibleReferences.includes("pluralRu(commonNotes, 'общая заметка', 'общие заметки', 'общих заметок')"), true);
@@ -1074,12 +1072,8 @@ test('parallel reference drawer and search assets are packaged', () => {
   assert.equal(bibleReferences.includes("document.documentElement.classList.remove('bible-parallel-drawer-open')"), true);
   assert.equal(treePages.includes('count:searchResultCountLabel(notebook.count)'), true);
   assert.equal(treePages.includes('count:searchResultWeightLabel(page) || undefined'), true);
-  assert.equal(treePages.includes("{ value:'weight', label:'Вес' }"), true);
   assert.equal(treePages.includes('bibleResults.some(result => searchResultWeightValue(result) != null)'), true);
   const renderSearchResultsStart = treePages.indexOf('function renderSearchResults');
-  const searchViewSwitch = treePages.slice(treePages.indexOf('function addSearchViewSwitch'), renderSearchResultsStart);
-  assert.equal(searchViewSwitch.includes('renderSearch(query)'), false);
-  assert.equal(searchViewSwitch.includes('renderSearchResults(query, results, bibleResults, hasSelectedNotebooks)'), true);
   assert.equal(treePages.includes('renderWeightedSearchResults([...results].sort(compareSearchResultsByWeight))'), true);
   const renderSearchResults = treePages.slice(renderSearchResultsStart, treePages.indexOf('async function renderSearch(query)'));
   const renderSearch = treePages.slice(treePages.indexOf('async function renderSearch(query)'), treePages.indexOf('function scrollToTargetParagraph'));

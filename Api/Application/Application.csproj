@@ -7,6 +7,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="NSwag.AspNetCore" Version="14.7.1" />
+    <!-- NSwag's YAML support still resolves an affected YamlDotNet by default. -->
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Providers\Html\Html.csproj" />

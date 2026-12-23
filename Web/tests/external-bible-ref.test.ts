@@ -42,6 +42,19 @@ test('decodes already-created short bnVerse links before parsing them', () => {
   );
 });
 
+test('opens a OneNote verse range when the link arrives with double-escaped spaces', async () => {
+  const reference = await parseExternalBibleRef(
+    'bnVerse:rst/50%25204:6-7;К%2520Филиппийцам%25204:6-7'
+  );
+
+  assert.equal(reference.module, 'rst');
+  assert.equal(reference.bookIndex, 50);
+  assert.equal(reference.chapter, 4);
+  assert.equal(reference.verse, 6);
+  assert.equal(reference.topVerse, 7);
+  assert.equal(reference.originalText, 'К Филиппийцам 4:6-7');
+});
+
 test('keeps opening malformed bnVerse links created without a module', async () => {
   const reference = await parseExternalBibleRef(
     'bnVerse://59%204:1;%D0%98%D0%B0%D0%BA%D0%BE%D0%B2%D0%B0%204:1/',

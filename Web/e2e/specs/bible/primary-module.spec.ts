@@ -155,6 +155,7 @@ test('@settings changing main module while reading a note keeps the note open', 
 
 test('@bible reader module selection keeps the main module setting and reading location', async ({ app, appPage: page }) => {
   await page.goto(`${app.baseUrl}/bible/rst/43/2`);
+  await expect(page.locator('#content h2')).toHaveText('От Иоанна 2');
   const panel = page.locator('.bible-reader-panel');
   if (await panel.getAttribute('open') === null) await page.locator('#bibleReaderSummary').click();
   await page.locator('#bibleReaderModule').selectOption('kjv');

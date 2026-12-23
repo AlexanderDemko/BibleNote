@@ -490,46 +490,26 @@ export function searchCacheRelaxed(
 
   const detailLimit = Math.min(candidates.length, limit);
   const detailCandidates = candidates.slice(0, detailLimit);
-  const detailParams: Record<string, unknown> = { ftsQuery:fts.query };
-  const detailPlaceholders = detailCandidates.map((candidate, index) => {
-    detailParams[`ftsRowId${index}`] = candidate.ftsRowId;
-    return `@ftsRowId${index}`;
-  });
-  const needsContent = caseSensitive || !fts.coverageGuaranteed;
-  const contentProjection = needsContent ? ', content AS contentText' : '';
-  const details = detailCandidates.length > 0
-    ? db.prepare(`
-        SELECT
-          rowid AS ftsRowId,
-          snippet(pages_fts, 2, '', '', ' … ', 32) AS snippet
-          ${contentProjection}
-        FROM pages_fts
-        WHERE pages_fts MATCH @ftsQuery
-          AND rowid IN (${detailPlaceholders.join(', ')})
-      `).all(detailParams) as Array<Record<string, any>>
-    : [];
-  const detailsByRowId = new Map(details.map(detail => [Number(detail.ftsRowId), detail]));
+  if (detailCandidates.length === 0) return [];
+  // The candidates have already passed MATCH. Fetch their texts by rowid to avoid
+  // re-running the compound FTS query to generate each excerpt from a long document.
+  const readContent = db.prepare('SELECT content FROM pages_fts WHERE rowid = ?').pluck();
+  const verifyRelevance = caseSensitive || !fts.coverageGuaranteed;
+  const fallbackWeight = Math.min(0.99, Math.round((fts.requiredTerms / terms.length) * 7000) / 10000);
 
   type RankedCacheSearchResult = CacheSearchResult & { ftsScore: number };
   return detailCandidates
     .map((candidate): RankedCacheSearchResult | undefined => {
-      const detail = detailsByRowId.get(Number(candidate.ftsRowId)) ?? {};
-      const candidateSnippet = String(detail.snippet ?? '').replace(/\s+/g, ' ').trim();
-      const haystack = needsContent
-        ? `${candidate.title ?? ''}\n${detail.contentText ?? ''}`
-        : `${candidate.title ?? ''}\n${candidateSnippet}`;
+      const haystack = `${candidate.title ?? ''}\n${readContent.get(candidate.ftsRowId) ?? ''}`;
       const relevance = relaxedSearchTextScore(haystack, trimmed, caseSensitive);
-      if (needsContent && !relevance) return undefined;
-      const fallbackWeight = Math.min(0.99, Math.round((fts.requiredTerms / terms.length) * 7000) / 10000);
+      if (verifyRelevance && !relevance) return undefined;
       const weight = relevance?.weight ?? fallbackWeight;
-      let snippet = candidateSnippet;
-      if (needsContent && relevance) {
-        const start = Math.max(0, relevance.matchIndex - 45);
-        const end = Math.min(haystack.length, relevance.matchIndex + Math.max(trimmed.length, 12) + 75);
-        snippet = (start > 0 ? '…' : '')
-          + haystack.slice(start, end).replace(/\s+/g, ' ')
-          + (end < haystack.length ? '…' : '');
-      }
+      const matchIndex = relevance?.matchIndex ?? 0;
+      const start = Math.max(0, matchIndex - 45);
+      const end = Math.min(haystack.length, matchIndex + Math.max(trimmed.length, 12) + 75);
+      const snippet = (start > 0 ? '…' : '')
+        + haystack.slice(start, end).replace(/\s+/g, ' ').trim()
+        + (end < haystack.length ? '…' : '');
       return {
         id:candidate.id,
         title:candidate.title,

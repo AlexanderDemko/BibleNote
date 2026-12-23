@@ -1,5 +1,14 @@
 import { test, expect } from '../../fixtures/app.fixture.js';
 
+test('@notes окно браузера открывает загруженную заметку без мастера настройки', async ({ app, page }) => {
+  await page.goto(`${app.baseUrl}/page/page-grace`);
+  await page.evaluate('bibleNoteInitialization');
+  await expect(page.locator('#content h2')).toHaveText('Благодать и надежда');
+  await expect(page.locator('#setupWizardDialog')).toBeHidden();
+  await page.goto(app.baseUrl);
+  await expect(page.locator('#setupWizardDialog')).toBeVisible();
+});
+
 test('@notes restoring notes does not wait for Bible modules, and restored Bible tabs still open', async ({app, context, page}) => {
   await context.addInitScript(() => {
     localStorage.setItem('biblenote.setupWizardDone', 'true');

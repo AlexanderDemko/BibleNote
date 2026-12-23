@@ -1,6 +1,6 @@
 {
   "name": "biblenote",
-  "version": "4.0.78",
+  "version": "4.0.85",
   "description": "BibleNote desktop and OneNote cache application.",
   "type": "module",
   "engines": {
@@ -11,6 +11,7 @@
   },
   "main": "./dist/electron-main.js",
   "scripts": {
+    "postinstall": "node scripts/restore-domutils-is-tag.mjs",
     "build": "tsc && node scripts/bundle.mjs",
     "test": "tsx --import ./tests/test-env.ts --test tests/*.test.ts",
     "e2e": "playwright test",
@@ -54,29 +55,39 @@
     "benchmark:startup": "node --import tsx scripts/benchmark-app.mjs"
   },
   "dependencies": {
-    "@azure/msal-node": "^5.0.6",
-    "@modelcontextprotocol/sdk": "^1.30.0",
+    "@azure/msal-node": "^7.2.5",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "better-sqlite3": "^12.11.1",
     "cheerio": "^1.0.0",
     "dotenv": "^16.4.7",
     "jszip": "^3.10.1",
-    "mammoth": "^1.12.0",
+    "mammoth": "^1.12.3",
     "pdfjs-dist": "^5.4.624",
-    "zod": "^4.0.0"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@playwright/test": "^1.62.0",
     "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^22.0.0",
-    "electron": "^42.11.10",
-    "electron-builder": "^26.15.3",
+    "electron": "^42.11.18",
+    "electron-builder": "^26.18.0",
     "esbuild": "0.28.1",
     "tsx": "^4.20.0",
     "typescript": "^5.8.0"
   },
   "overrides": {
+    "css-what": "^8.1.0",
+    "domutils": "^4.1.0",
+    "fast-uri": "^3.1.9",
+    "parse5": "^8.1.1",
+    "tar": "^8.0.2",
+    "@electron/universal": {
+      "minimatch": "^11.0.8"
+    },
     "app-builder-lib": {
-      "@electron/get": "^5.1.0"
+      "@electron/get": "^5.1.0",
+      "minimatch": "^11.0.8",
+      "semver": "^7.8.6"
     }
   },
   "build": {

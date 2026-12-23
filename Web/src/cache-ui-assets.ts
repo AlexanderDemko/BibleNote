@@ -16,7 +16,13 @@ function readUiFile(fileName: string): Buffer {
   return fs.readFileSync(path.join(uiDirectory, fileName));
 }
 
-export const cacheUiPageHtml = readUiFile('index.html');
+const cacheUiPage = readUiFile('index.html');
+const cacheUiPageWithoutOneNoteLocal = Buffer.from(cacheUiPage.toString('utf8')
+  .replace(/^[ \t]*<option value="com">[^<]*<\/option>\r?\n/gm, ''));
+
+export function cacheUiPageHtml(platform: NodeJS.Platform = process.platform): Buffer {
+  return platform === 'win32' ? cacheUiPage : cacheUiPageWithoutOneNoteLocal;
+}
 
 const scriptNames = [
   'bootstrap.js',

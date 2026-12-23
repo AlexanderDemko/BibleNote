@@ -51,6 +51,7 @@ const startupStartedAt = Number.isFinite(launcherStartedAt) && launcherStartedAt
   ? launcherStartedAt : Math.round(performance.timeOrigin);
 let startupLogPath = '';
 let pendingBibleLink = findBibleProtocolArg(process.argv);
+let applicationInitialized = false;
 let pendingOneNoteRibbonAction = findOneNoteRibbonAction(process.argv);
 let rendererRecoveryPromise: Promise<void> | undefined;
 let rendererUnresponsiveTimer: NodeJS.Timeout | undefined;
@@ -885,8 +886,6 @@ function seedPackagedBibleModules(): void {
   let dataRoot: string;
   if (process.env.BIBLENOTE_DATA_DIR) {
     dataRoot = process.env.BIBLENOTE_DATA_DIR;
-  } else if (process.platform === 'darwin') {
-    dataRoot = app.getPath('userData');
   } else if (process.platform === 'win32') {
     dataRoot = path.join(process.env.LOCALAPPDATA || path.join(app.getPath('home'), 'AppData', 'Local'), 'BibleNote');
   } else {
@@ -899,15 +898,11 @@ function seedPackagedBibleModules(): void {
 }
 
 function startBibleNote(): void {
-  seedPackagedBibleModules();
   const exe = bibleNoteExecutablePath();
   const env = {
     ...process.env,
     ASPNETCORE_ENVIRONMENT: exe ? 'Production' : process.env.ASPNETCORE_ENVIRONMENT ?? 'Development',
-    BIBLENOTE_API_URL: bibleNoteUrl,
-    ...(process.platform === 'darwin'
-      ? { BIBLENOTE_DATA_DIR: process.env.BIBLENOTE_DATA_DIR ?? app.getPath('userData') }
-      : {})
+    BIBLENOTE_API_URL: bibleNoteUrl
   };
   if (exe) {
     logStartup(`starting BibleNote API exe=${exe}`);
@@ -1293,6 +1288,14 @@ async function initializeApplication(): Promise<void> {
   }
   logStartup(`application ready electron=${process.versions.electron} mainCodeAt=+${mainCodeStartedAt - startupStartedAt}ms clock=${launcherStartedAt > 0 ? 'launcher' : 'node-time-origin'}`);
   process.env.BIBLENOTE_API_URL = bibleNoteUrl;
+  if (process.platform === 'darwin' && !process.env.BIBLENOTE_DATA_DIR) {
+    process.env.BIBLENOTE_DATA_DIR = app.getPath('userData');
+  }
+  try {
+    seedPackagedBibleModules();
+  } catch (error) {
+    logStartup(`Failed to install bundled Bible modules: ${String(error)}`);
+  }
   installApplicationMenu();
   await startControlServer();
   void legacyBibleHandler.get().catch(error => logStartup(`Legacy BibleNote discovery failed: ${String(error)}`));
@@ -1361,6 +1364,7 @@ async function startApplication(): Promise<void> {
     return;
   }
   await initializeApplication();
+  applicationInitialized = true;
   const firstBibleLink = pendingBibleLink;
   pendingBibleLink = undefined;
   const firstRibbonAction = pendingOneNoteRibbonAction;
@@ -1471,6 +1475,10 @@ if (!singleInstanceLock) {
 app.on('open-url', (event, url) => {
   event.preventDefault();
   if (/^(?:bnVerse|isbtBibleVerse):/i.test(url)) {
+    if (!applicationInitialized) {
+      pendingBibleLink = url;
+      return;
+    }
     openBibleLink(url).catch(error => {
       const message = error instanceof Error ? error.stack ?? error.message : String(error);
       dialog.showErrorBox('BibleNote failed to open Bible link', message);

@@ -34,7 +34,8 @@ function openDownloadLogDialog() {
 }
 
 function currentBibleModule() {
-  return (bibleModuleNameInput.value || localStorage.getItem('onenote.bibleModule') || 'rst').trim() || 'rst';
+  const module = (bibleModuleNameInput.value || localStorage.getItem('onenote.bibleModule') || 'rst').trim();
+  return normalizeBibleModule(module) || 'rst';
 }
 
 function synchronizeBibleModuleSelection(module) {
@@ -60,7 +61,7 @@ function moduleDisplayName(module) {
 
 function fillBibleModuleSelect(select, modules, selectedModule) {
   select.replaceChildren();
-  const selected = String(selectedModule || '').trim();
+  const selected = normalizeBibleModule(String(selectedModule || '').trim());
   for (const module of modules) {
     if (!module.shortName) continue;
     const option = document.createElement('option');
@@ -476,7 +477,7 @@ function renderConfiguredDataSources() {
       edit.setAttribute('aria-label', `Изменить источник «${title.textContent}»`);
       edit.onclick = () => editConfiguredFolderSource(source);
       actions.append(edit);
-    } else {
+    } else if (source.type !== 'com' || oneNoteDataSourceSelect.querySelector('option[value="com"]')) {
       const edit = document.createElement('button');
       edit.type = 'button';
       edit.className = 'small-button';
@@ -614,7 +615,7 @@ function setupWizardSteps() {
 }
 
 function setupBibleModuleSelected() {
-  return Boolean(String(setupBibleModuleInput.value || '').trim());
+  return !setupBibleModuleInput.disabled && Boolean(setupBibleModuleInput.value.trim());
 }
 
 function clearSetupWizardStatus() {
@@ -724,6 +725,8 @@ function updateSetupWizard() {
   });
   setupWizardBackButton.hidden = setupWizardStep === steps.length - 1;
   setupWizardBackButton.disabled = setupWizardStep === 0 || setupWizardBusy;
+  setupBibleModuleFileInput.disabled = setupWizardBusy;
+  updateSetupBibleModuleUploadState();
   setupSelectAllNotebooksButton.disabled = setupWizardBusy;
   setupClearAllNotebooksButton.disabled = setupWizardBusy;
   setupNotebookListEl.querySelectorAll('input[data-notebook-id]').forEach(input => {
@@ -753,7 +756,10 @@ function renderSetupMicrosoftLogin(state) {
     : setupUsesFolder() ? 'Выбрать папку' : setupUsesLocalOneNote() ? 'Проверить классический OneNote' : 'Войти в Microsoft';
   if (state?.status === 'waiting' && state.userCode) {
     setupMicrosoftLoginUrl = state.verificationUri || 'https://microsoft.com/devicelogin';
-    setupMicrosoftUserCodeEl.textContent = state.userCode;
+    if (setupMicrosoftDeviceCodeEl.hidden || setupMicrosoftUserCodeEl.textContent !== state.userCode) {
+      setupMicrosoftUserCodeEl.textContent = state.userCode;
+      setupCopyMicrosoftCodeButton.textContent = 'Копировать';
+    }
     setupMicrosoftDeviceCodeEl.hidden = false;
     setupMicrosoftAccountEl.textContent = 'Откройте страницу входа, введите код и подтвердите доступ к OneNote.';
   } else {
@@ -1094,14 +1100,15 @@ async function openSetupWizardIfNeeded() {
   setupCachedPageCount = 0;
   setupInitialSyncFinished = false;
   setupInitialSyncResult = undefined;
-  setupOneNoteDataSourceSelect.value = ['graph', 'com', 'folder'].includes(settings.dataSource) ? settings.dataSource : 'graph';
-  const configuredSource = (settings.sources || []).find(source => source.type === setupOneNoteDataSourceSelect.value);
+  const sources = settings.sources || [];
+  const availableSourceTypes = new Set(Array.from(setupOneNoteDataSourceSelect.options, option => option.value));
+  const sourceType = [settings.dataSource, ...sources.map(source => source.type)]
+    .find(type => availableSourceTypes.has(type)) || 'graph';
+  setupOneNoteDataSourceSelect.value = sourceType;
+  const configuredSource = sources.find(source => source.type === sourceType);
   setupHasConfiguredNotebookSelection = Array.isArray(configuredSource?.notebooks);
   setupConfiguredNotebookIds = new Set((configuredSource?.notebooks || []).map(notebook => notebook.id));
   renderSetupOneNoteSource();
-  await refreshBibleNoteSettings().catch(error => {
-    setupBibleModuleStatusEl.textContent = 'Не удалось получить список переводов Библии: ' + (error?.message || String(error));
-  });
   await loadSetupIntegration();
   setupWizardStep = 0;
   clearSetupWizardStatus();
@@ -1133,6 +1140,25 @@ async function nextSetupWizardStep() {
   clearSetupWizardStatus();
   if (setupWizardStep === 0 && !setupMicrosoftConnected) {
     showSetupWizardError(setupUsesFolder() ? 'Сначала выберите папку.' : 'Сначала подключите источник заметок.');
+    return;
+  }
+  if (setupWizardStep === 0) {
+    setupWizardStep = 1;
+    setupWizardBusy = true;
+    setupBibleModuleInput.disabled = true;
+    setupWizardStatusEl.textContent = 'Загрузка переводов Библии…';
+    updateSetupWizard();
+    try {
+      const result = await refreshBibleModulesList();
+      if (!result.available) throw new Error(result.error || 'BibleNote недоступен.');
+      if (!setupBibleModuleSelected()) showSetupWizardError('Установленные переводы не найдены.');
+      else clearSetupWizardStatus();
+    } catch (error) {
+      showSetupWizardError('Не удалось получить список переводов: ' + (error?.message || String(error)));
+    } finally {
+      setupWizardBusy = false;
+      updateSetupWizard();
+    }
     return;
   }
   if (setupWizardStep === 1 && !setupBibleModuleSelected()) {
@@ -1174,34 +1200,34 @@ async function nextSetupWizardStep() {
 }
 
 async function refreshBibleNoteSettings() {
+  await refreshBibleModulesList();
   const result = await api('/api/biblenote/health');
   if (!result.available) {
     bibleNoteStatusEl.textContent = 'BibleNote пока недоступен: ' + (result.error || 'нет ответа');
-    bibleModulesListEl.replaceChildren();
     return;
   }
   bibleNoteStatusEl.textContent = [
     'Каталог модулей: ' + (result.modulesDirectory || 'не указан')
   ].join('\n');
-  await refreshBibleModulesList();
 }
 
 async function refreshBibleModulesList() {
-  const result = await api('/api/biblenote/modules');
+  const result = await api('/api/biblenote/modules', { timeoutMs:65000 });
   bibleModulesListEl.replaceChildren();
   if (!result.available) {
     fillBibleModuleSelect(bibleModuleNameInput, [], '');
     fillBibleModuleSelect(setupBibleModuleInput, [], '');
     bibleModulesListEl.textContent = result.error || 'Не удалось получить список модулей.';
-    return;
+    return result;
   }
   const modules = Array.isArray(result.modules) ? result.modules : [];
   updateBibleReaderModules(modules);
-  fillBibleModuleSelect(bibleModuleNameInput, modules, localStorage.getItem('onenote.bibleModule') || result.module);
-  fillBibleModuleSelect(setupBibleModuleInput, modules, localStorage.getItem('onenote.bibleModule') || result.module);
+  const primaryModule = normalizeBibleModule(localStorage.getItem('onenote.bibleModule') || result.module);
+  fillBibleModuleSelect(bibleModuleNameInput, modules, primaryModule);
+  fillBibleModuleSelect(setupBibleModuleInput, modules, setupBibleModuleInput.value || primaryModule);
   if (modules.length === 0) {
     bibleModulesListEl.textContent = 'Установленные модули не найдены.';
-    return;
+    return result;
   }
   const currentModule = currentBibleModule();
   for (const module of modules) {
@@ -1228,6 +1254,7 @@ async function refreshBibleModulesList() {
     option.append(input, body);
     bibleModulesListEl.append(option);
   }
+  return result;
 }
 
 function arrayBufferToBase64(buffer) {
@@ -1245,7 +1272,7 @@ function updateBibleModuleUploadState() {
 }
 
 function updateSetupBibleModuleUploadState() {
-  setupUploadBibleModuleButton.disabled = !setupBibleModuleFileInput.files || setupBibleModuleFileInput.files.length === 0;
+  setupUploadBibleModuleButton.disabled = setupWizardBusy || !setupBibleModuleFileInput.files?.length;
 }
 
 async function uploadBibleModuleFiles(fileInput, uploadButton, statusElement, moduleInput, saveModule) {
@@ -1292,7 +1319,7 @@ async function uploadBibleModule() {
 
 async function uploadSetupBibleModule() {
   await uploadBibleModuleFiles(setupBibleModuleFileInput, setupUploadBibleModuleButton, setupBibleModuleStatusEl, setupBibleModuleInput, false);
-  updateSetupBibleModuleUploadState();
+  if (setupBibleModuleSelected()) clearSetupWizardStatus();
   updateSetupWizard();
 }
 
@@ -1432,6 +1459,18 @@ setupOneNoteDataSourceSelect.addEventListener('change', () => {
   setupMicrosoftAccountEl.classList.remove('success');
   setupMicrosoftAccountEl.textContent = '';
   updateSetupWizard();
+});
+setupCopyMicrosoftCodeButton.addEventListener('click', async () => {
+  const code = setupMicrosoftUserCodeEl.textContent;
+  if (setupMicrosoftDeviceCodeEl.hidden || !code) return;
+  try {
+    await navigator.clipboard.writeText(code);
+    if (!setupMicrosoftDeviceCodeEl.hidden && code === setupMicrosoftUserCodeEl.textContent) {
+      setupCopyMicrosoftCodeButton.textContent = 'Скопировано';
+    }
+  } catch {
+    showSetupWizardError('Не удалось скопировать код входа.');
+  }
 });
 setupOpenMicrosoftLoginButton.addEventListener('click', () => {
   api('/api/system/open-external', {

@@ -197,7 +197,7 @@ function renderBiblePageRefs(data) {
     refTexts.className = 'bible-ref-texts';
     const chip = document.createElement('a');
     chip.className = 'bible-chip';
-    chip.href = bibleTextUrl(ref);
+    chip.href = bibleAppLink(ref);
     chip.textContent = ref.normalizedRef || ref.originalText;
     chip.title = 'Показать текст стиха';
     chip.addEventListener('click', event => {
@@ -305,6 +305,18 @@ async function loadBiblePageRefTexts(section) {
   await Promise.all(workers);
   section.dataset.bibleTextsLoading = 'false';
   if (!hasErrors) section.dataset.bibleTextsLoaded = 'true';
+}
+
+function bibleAppLink(ref) {
+  const label = ref.normalizedRef || ref.originalText || '';
+  if (!ref.bookIndex || !ref.chapter) return 'bnVerse:' + encodeURIComponent(label);
+  const module = ref.module || currentBibleModule();
+  const start = ref.verse ? `${ref.chapter}:${ref.verse}` : String(ref.chapter);
+  const end = ref.topChapter && ref.topChapter !== ref.chapter
+    ? `-${ref.topChapter}:${ref.topVerse || 1}`
+    : ref.topVerse && ref.topVerse !== ref.verse ? `-${ref.topVerse}` : '';
+  return 'bnVerse:' + encodeURIComponent(`${module}/${ref.bookIndex} ${start}${end}`)
+    + (label ? ';' + encodeURIComponent(label) : '');
 }
 
 function bibleTextUrl(ref) {
@@ -459,11 +471,14 @@ function renderBibleTextVerses(result, baseRef, highlightRef = null) {
     exactRefs.push(exactRef);
     const line = document.createElement('div');
     line.className = 'bible-context-line';
+    const number = document.createElement('span');
+    number.className = 'bible-reader-verse-number';
+    number.textContent = verse.reference || `${verse.chapter}:${verse.verse}`;
     const text = document.createElement('div');
     text.className = 'bible-context-text';
     setBibleCopyMetadata(text, { ...baseRef, ...result }, verse);
-    text.textContent = [verse.reference, verse.text].filter(Boolean).join(' ');
-    line.append(text, createVerseParallelButton(exactRef));
+    text.textContent = verse.text || '';
+    line.append(number, text, createVerseParallelButton(exactRef));
     if (highlightRef && bibleVerseIsInsideReference(verse, highlightRef)) {
       line.classList.add('bible-context-highlight');
       if (!firstHighlighted) firstHighlighted = line;
@@ -506,7 +521,7 @@ async function showBibleText(ref, options = {}) {
   try {
     const result = await api(bibleTextUrl(ref));
     bibleTextTitle.textContent = result.reference || ref.normalizedRef || ref.originalText || 'Библейская ссылка';
-    bibleTextMeta.textContent = [result.moduleName || result.module, result.bookName].filter(Boolean).join(' · ');
+    bibleTextMeta.textContent = result.moduleName || result.module || '';
     renderBibleTextVerses(result, ref);
     updateBibleTextLegacyVerseButton(result, ref);
   } catch (error) {
@@ -528,7 +543,7 @@ async function showBibleTextContext(options = {}) {
   try {
     const result = await api(bibleTextUrl({ ...ref, contextVerses:10 }));
     bibleTextTitle.textContent = (result.reference || ref.normalizedRef || ref.originalText || 'Библейская ссылка') + ' · контекст';
-    bibleTextMeta.textContent = [result.moduleName || result.module, result.bookName, '10 стихов до и после'].filter(Boolean).join(' · ');
+    bibleTextMeta.textContent = [result.moduleName || result.module, '10 стихов до и после'].filter(Boolean).join(' · ');
     bibleTextContent.textContent = result.text || 'Текст не найден.';
     renderBibleContextText(result, ref);
     updateBibleTextLegacyVerseButton(result, ref);
@@ -603,7 +618,7 @@ function appendPageTextWithBibleRefs(container, pageText, query, bibleRefs) {
         startIndex:range.ref.startIndex,
         endIndex:range.ref.endIndex
       });
-      link.href = bibleTextUrl(range.ref);
+      link.href = bibleAppLink(range.ref);
       link.title = 'Показать текст стиха';
       link.addEventListener('click', event => {
         event.preventDefault();
@@ -840,7 +855,7 @@ async function showParallelPairNotes(targetRef, relatedRef) {
   searchInput.value = query;
   activeSearchQuery = query;
   rememberSearch(query);
-  await renderSearch(query);
+  await renderSearch(query, { resetSourceFilter:true });
 }
 
 async function openBibleParallelPanel(ref) {

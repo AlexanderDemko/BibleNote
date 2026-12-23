@@ -142,6 +142,11 @@ function compareOneNotePageOrder(left, right) {
 }
 
 const defaultNotesSearchPlaceholder = searchInput.placeholder;
+const notesSummary = document.getElementById('notesSummary');
+const searchResultsToolbar = document.getElementById('searchResultsToolbar');
+const searchSourceFilter = document.getElementById('searchSourceFilter');
+const searchResultsScope = document.getElementById('searchResultsScope');
+const searchViewSwitch = document.getElementById('searchViewSwitch');
 let notesScope = null;
 
 function updateNotesSearchScope() {
@@ -192,7 +197,11 @@ async function applyNotesScope(info, focusSearch = false) {
 
 function updateNotesListViewControls() {
   const structureSelected = notesListView === 'structure';
-  notesViewSwitch.hidden = Boolean(activeSearchQuery);
+  const isSearching = Boolean(activeSearchQuery);
+  notesSummary.textContent = isSearching ? 'Результаты поиска' : 'Заметки';
+  notesViewSwitch.hidden = isSearching;
+  searchResultsToolbar.hidden = !isSearching;
+  if (!isSearching) searchSourceFilter.value = '';
   notesStructureViewButton.setAttribute('aria-selected', String(structureSelected));
   notesRecentViewButton.setAttribute('aria-selected', String(!structureSelected));
   notesStructureViewButton.tabIndex = structureSelected ? 0 : -1;
@@ -1311,33 +1320,16 @@ function compareSearchResultsByWeight(left, right) {
   return Number(left.bibleMatchScore ?? 1000) - Number(right.bibleMatchScore ?? 1000);
 }
 
-function addSearchViewSwitch(heading, query, results, bibleResults, hasSelectedNotebooks) {
-  heading.classList.add('with-view-switch');
-  heading.replaceChildren();
-  const label = document.createElement('span');
-  label.textContent = 'Результаты поиска';
-  const controls = document.createElement('span');
-  controls.className = 'search-view-switch';
-  controls.setAttribute('role', 'group');
-  controls.setAttribute('aria-label', 'Порядок результатов поиска');
-  for (const option of [
-    { value:'structure', label:'Структура' },
-    { value:'weight', label:'Вес' }
-  ]) {
-    const button = document.createElement('button');
-    button.className = 'search-view-button' + (searchResultsView === option.value ? ' active' : '');
-    button.type = 'button';
-    button.textContent = option.label;
-    button.setAttribute('aria-pressed', String(searchResultsView === option.value));
-    button.addEventListener('click', () => {
-      if (searchResultsView === option.value) return;
-      searchResultsView = option.value;
+function updateSearchViewSwitch(query, results, bibleResults, hasSelectedNotebooks) {
+  for (const button of searchViewSwitch.children) {
+    button.setAttribute('aria-pressed', String(searchResultsView === button.value));
+    button.onclick = () => {
+      if (searchResultsView === button.value) return;
+      searchResultsView = button.value;
       treeRenderToken += 1;
       renderSearchResults(query, results, bibleResults, hasSelectedNotebooks);
-    });
-    controls.append(button);
+    };
   }
-  heading.append(label, controls);
 }
 
 function bibleTextSearchResultButton(result, level, showWeight) {
@@ -1406,17 +1398,13 @@ function renderBibleTextSearchResults(results, byWeight = false) {
 
 function renderSearchResults(query, results, bibleResults = [], hasSelectedNotebooks = true) {
   tree.replaceChildren();
-  const heading = document.createElement('div');
-  heading.className = 'search-heading';
-  heading.textContent = 'Результаты поиска';
-  tree.append(heading);
   if (!results.length && !bibleResults.length) {
     const empty = document.createElement('div');
     empty.className = 'search-heading';
     empty.textContent = 'Ничего не найдено';
     tree.append(empty);
   }
-  if (!hasSelectedNotebooks) {
+  if (!hasSelectedNotebooks && (notesScope || !searchSourceFilter.value)) {
     const notesUnavailable = document.createElement('div');
     notesUnavailable.className = 'search-heading';
     notesUnavailable.textContent = 'Для поиска по заметкам выберите коллекции';
@@ -1424,7 +1412,8 @@ function renderSearchResults(query, results, bibleResults = [], hasSelectedNoteb
   }
   const weightedAvailable = results.some(page => searchResultWeightValue(page) != null)
     || bibleResults.some(result => searchResultWeightValue(result) != null);
-  if (weightedAvailable) addSearchViewSwitch(heading, query, results, bibleResults, hasSelectedNotebooks);
+  searchViewSwitch.hidden = !weightedAvailable;
+  if (weightedAvailable) updateSearchViewSwitch(query, results, bibleResults, hasSelectedNotebooks);
   if (weightedAvailable && searchResultsView === 'weight') {
     renderBibleTextSearchResults(bibleResults, true);
     renderWeightedSearchResults([...results].sort(compareSearchResultsByWeight));
@@ -1492,13 +1481,34 @@ async function renderSearch(query, options = {}) {
   const renderToken = ++treeRenderToken;
   activeSearchQuery = query;
   updateNotesListViewControls();
+  searchViewSwitch.hidden = true;
+  searchSourceFilter.hidden = Boolean(notesScope);
+  searchResultsScope.hidden = !notesScope;
+  searchResultsScope.textContent = notesScope
+    ? `Результаты в ${notesScope.type === 'group' ? 'папке' : 'разделе'} «${notesScope.displayName}»`
+    : '';
+  if (!notesScope) {
+    const previousSource = options.resetSourceFilter ? '' : searchSourceFilter.value;
+    searchSourceFilter.replaceChildren(
+      new Option('Все источники', ''),
+      new Option('Библия', 'bible'),
+      ...dataSourcesCache.map(source => new Option(source.displayName, source.id))
+    );
+    if ([...searchSourceFilter.options].some(option => option.value === previousSource)) {
+      searchSourceFilter.value = previousSource;
+    }
+    searchSourceFilter.onchange = () => {
+      clearTimeout(searchTimer);
+      if (searchInput.value.trim() === query) {
+        renderSearch(query, { bibleModule:options.bibleModule }).catch(showError);
+      } else {
+        rerunSearch();
+        scheduleSearchHistoryCommit();
+      }
+    };
+  }
   tree.replaceChildren();
   if (notesScope) tree.append(notesScopeBanner());
-  const heading = document.createElement('div');
-  heading.className = 'search-heading';
-  heading.textContent = notesScope
-    ? `Результаты в ${notesScope.type === 'group' ? 'папке' : 'разделе'} «${notesScope.displayName}»`
-    : 'Результаты поиска';
   const loading = document.createElement('div');
   loading.className = 'search-loading';
   loading.setAttribute('role', 'status');
@@ -1509,8 +1519,9 @@ async function renderSearch(query, options = {}) {
   const loadingLabel = document.createElement('span');
   loadingLabel.textContent = 'Идёт поиск…';
   loading.append(loadingSpinner, loadingLabel);
-  tree.append(heading, loading);
-  const selectedIds = selectedNotebookIds();
+  tree.append(loading);
+  const sourceId = notesScope ? '' : searchSourceFilter.value;
+  const selectedIds = sourceId === 'bible' ? [] : selectedNotebookIds(sourceId);
   const request = searchRequest(query);
   const params = new URLSearchParams({
     q:request.query,
@@ -1538,9 +1549,8 @@ async function renderSearch(query, options = {}) {
       selectedIds.length > 0
         ? api('/api/search?' + params.toString(), { signal:searchAbortController.signal })
         : Promise.resolve([]),
-      notesScope
-        ? Promise.resolve([])
-        : api('/api/bible/text-search?' + bibleParams.toString(), {
+      !notesScope && (!sourceId || sourceId === 'bible')
+        ? api('/api/bible/text-search?' + bibleParams.toString(), {
             timeoutMs:60000,
             signal:searchAbortController.signal
           }).catch(error => {
@@ -1548,11 +1558,16 @@ async function renderSearch(query, options = {}) {
             console.warn('Bible text search is unavailable:', error);
             return [];
           })
+        : Promise.resolve([])
     ]);
   } catch (error) {
     if (searchAbortController.signal.aborted || renderToken !== treeRenderToken) return;
-    loading.remove();
-    throw error;
+    const failure = document.createElement('div');
+    failure.className = 'error-box';
+    failure.setAttribute('role', 'alert');
+    failure.textContent = 'Не удалось выполнить поиск. ' + (error?.message || String(error));
+    loading.replaceWith(failure);
+    return;
   } finally {
     if (activeSearchAbortController === searchAbortController) {
       activeSearchAbortController = undefined;

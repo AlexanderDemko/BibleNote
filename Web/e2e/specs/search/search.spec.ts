@@ -1,4 +1,5 @@
 import { test, expect } from '../../fixtures/app.fixture.js';
+import { openCacheDb, updatePageContent, upsertNotebook, upsertPageMetadata, upsertSection } from '../../../src/cache.js';
 
 test('@search показывает индикатор, пока поиск не завершён', async ({ appPage: page }) => {
   let releaseSearch!: () => void;
@@ -8,16 +9,38 @@ test('@search показывает индикатор, пока поиск не 
     await route.continue();
   });
 
-  await page.locator('#search').fill('Воскресение');
+  const summary = page.locator('#notesSummary');
+  const search = page.locator('#search');
+  const notesViews = page.getByRole('tablist', { name:'Вид списка заметок' });
+  await expect(summary).toHaveText('Заметки');
+  await expect(notesViews).toBeVisible();
+  await search.fill('Воскресение');
 
   const loading = page.locator('#tree .search-loading');
   await expect(loading).toBeVisible();
+  await expect(summary).toHaveText('Результаты поиска');
+  await expect(notesViews).toBeHidden();
   await expect(loading).toHaveAttribute('role', 'status');
   await expect(loading).toContainText('Идёт поиск…');
 
   releaseSearch();
   await expect(loading).toHaveCount(0);
   await expect(page.locator('#tree .search-result-row').filter({ hasText:'Благодать и надежда' })).toBeVisible();
+  await search.clear();
+  await expect(summary).toHaveText('Заметки');
+  await expect(notesViews).toBeVisible();
+});
+
+test('@search ошибка поиска остаётся в списке результатов и не закрывает заметку', async ({ appPage: page, app }) => {
+  await page.goto(`${app.baseUrl}/page/page-grace`);
+  const note = page.locator('#content h2');
+  await expect(note).toHaveText('Благодать и надежда');
+  await page.route('**/api/search?**', route => route.abort('timedout'));
+
+  await page.locator('#search').fill('Воскресение');
+
+  await expect(page.locator('#tree').getByRole('alert')).toContainText('Не удалось выполнить поиск');
+  await expect(note).toHaveText('Благодать и надежда');
 });
 
 test('@search полнотекстовый поиск находит заметку и открывает результат', async ({ appPage: page }) => {
@@ -49,16 +72,110 @@ test('@search полнотекстовый поиск находит замет�
 });
 
 test('@search общий поиск показывает текст Библии и открывает найденный стих', async ({ appPage: page }) => {
+  let searchRequests = 0;
+  page.on('request', request => {
+    if (['/api/search', '/api/bible/text-search'].includes(new URL(request.url()).pathname)) searchRequests += 1;
+  });
   await page.locator('#search').fill('В начале было Слово');
 
   const bibleGroup = page.locator('#tree .search-result-row').filter({ hasText:'Библия · Русский синодальный' });
   await expect(bibleGroup).toBeVisible();
   await expect(bibleGroup.locator('.count')).toHaveText('1 стих');
 
+  const source = page.getByRole('combobox', { name:'Источник', exact:true });
+  const viewSwitch = page.getByRole('group', { name:'Порядок результатов поиска' });
+  const sourceBounds = (await source.boundingBox())!;
+  const switchBounds = (await viewSwitch.boundingBox())!;
+  expect(sourceBounds.x + sourceBounds.width).toBeLessThanOrEqual(switchBounds.x);
+  expect(Math.abs(sourceBounds.y + sourceBounds.height / 2 - switchBounds.y - switchBounds.height / 2)).toBeLessThan(2);
+  await expect(page.getByText('Результаты поиска', { exact:true })).toHaveCount(1);
+
+  const initialRequests = searchRequests;
+  const weight = viewSwitch.getByRole('button', { name:'Вес', exact:true });
+  await weight.click();
+  await expect(weight).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#tree .bible-text-search-row .count')).toBeVisible();
+  expect(searchRequests).toBe(initialRequests);
+
   await page.locator('#tree .bible-text-search-row').filter({ hasText:'Ин 1:1' }).click();
   await expect(page.locator('#content h2')).toHaveText('От Иоанна 1');
   await expect(page.locator('#bible-verse-1-1')).toHaveClass(/selected/);
   await expect(page).toHaveURL(/\/bible\/rst\/43\/1\?verse=1$/);
+});
+
+test('@search фильтр ограничивает выдачу выбранным источником', async ({ appPage: page, app }) => {
+  const folders = [
+    { key:'literature', name:'Литература', title:'Файловая заметка' },
+    { key:'archive', name:'Архив', title:'Архивная заметка' }
+  ];
+  const db = openCacheDb(app.dbPath);
+  const now = new Date().toISOString();
+  try {
+    for (const folder of folders) {
+      const notebook = { id:`folder:notebook:${folder.key}`, displayName:folder.name };
+      const section = { id:`folder:section:${folder.key}`, displayName:folder.name };
+      upsertNotebook(db, notebook, now);
+      upsertSection(db, { ...section, parentNotebook:notebook }, now);
+      upsertPageMetadata(db, {
+        id:`folder:page:${folder.key}`, title:folder.title, parentNotebook:notebook, parentSection:section
+      }, now);
+      updatePageContent(db, `folder:page:${folder.key}`, 'Слово', '<p>Слово</p>', now, now, now);
+    }
+  } finally {
+    db.close();
+  }
+  await page.route('**/api/data-sources', route => route.fulfill({ json:[
+    { id:'source:graph', type:'graph', displayName:'OneNote Cloud' },
+    ...folders.map(folder => ({
+      id:`source:folder:${folder.key}`, type:'folder', displayName:folder.name,
+      notebooks:[{ id:`folder:notebook:${folder.key}` }]
+    }))
+  ] }));
+  await page.reload();
+  await expect(page.locator('#status')).not.toContainText('Загрузка');
+
+  const filter = page.getByRole('combobox', { name:'Источник', exact:true });
+  await expect(filter).toBeHidden();
+  const search = page.locator('#search');
+  await page.getByRole('button', { name:'Использовать регулярное выражение' }).click();
+  await search.fill('Воскресение|Слово');
+  const note = page.locator('#tree [data-page-id="page-grace"]');
+  const file = page.locator('#tree [data-page-id="folder:page:literature"]');
+  const archive = page.locator('#tree [data-page-id="folder:page:archive"]');
+  const verse = page.locator('#tree .bible-text-search-row');
+  await expect(note).toBeVisible();
+  await expect(file).toBeVisible();
+  await expect(archive).toBeVisible();
+  await expect(verse).toBeVisible();
+
+  const folderSearch = page.waitForRequest(request => new URL(request.url()).pathname === '/api/search');
+  await filter.focus();
+  await filter.selectOption({ label:'Литература' });
+  expect(new URL((await folderSearch).url()).searchParams.getAll('notebookId')).toEqual(['folder:notebook:literature']);
+  await expect(file).toBeVisible();
+  await expect(note).toHaveCount(0);
+  await expect(archive).toHaveCount(0);
+  await expect(verse).toHaveCount(0);
+  await expect(filter).toBeFocused();
+
+  await search.fill('Воскресение');
+  await expect(page.getByText('Ничего не найдено', { exact:true })).toBeVisible();
+  await expect(filter).toHaveValue('source:folder:literature');
+  await filter.selectOption({ label:'OneNote Cloud' });
+  await expect(note).toBeVisible();
+
+  await search.fill('Воскресение|Слово');
+  await filter.selectOption({ label:'Библия' });
+  await expect(verse).toBeVisible();
+  await expect(note).toHaveCount(0);
+  await expect(file).toHaveCount(0);
+  await filter.selectOption({ label:'Все источники' });
+  await expect(note).toBeVisible();
+  await expect(file).toBeVisible();
+  await expect(archive).toBeVisible();
+  await expect(verse).toBeVisible();
+  await search.clear();
+  await expect(filter).toBeHidden();
 });
 
 test('@search распознанная ссылка не ищется как текст Библии', async ({ appPage: page }) => {

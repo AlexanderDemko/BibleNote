@@ -8,6 +8,7 @@ using BibleNote.Domain.Enums;
 using BibleNote.Providers.Html;
 using BibleNote.Services.Configuration.Contracts;
 using BibleNote.Services.Contracts;
+using BibleNote.Services.ModulesManager;
 using BibleNote.Services.ModulesManager.Contracts;
 using BibleNote.Services.ModulesManager.Models;
 using BibleNote.Services.ModulesManager.Scheme.Module;
@@ -88,11 +89,7 @@ namespace BibleNote.Application.Controllers
         [HttpGet]
         public ActionResult<List<BibleBookResponse>> Books([FromQuery] string module)
         {
-            var moduleShortName = string.IsNullOrWhiteSpace(module)
-                ? configurationManager.ModuleShortName
-                : module.Trim();
-            if (string.IsNullOrWhiteSpace(moduleShortName))
-                moduleShortName = "rst";
+            var moduleShortName = ResolveModule(module);
 
             var bible = applicationManager.GetBibleContent(moduleShortName);
             var moduleInfo = modulesManager.GetModuleInfo(moduleShortName);
@@ -125,11 +122,7 @@ namespace BibleNote.Application.Controllers
             if (mode != "and" && mode != "phrase" && mode != "regex")
                 return BadRequest("mode must be 'and', 'phrase', or 'regex'.");
 
-            var module = string.IsNullOrWhiteSpace(request.Module)
-                ? configurationManager.ModuleShortName
-                : request.Module.Trim();
-            if (string.IsNullOrWhiteSpace(module))
-                module = "rst";
+            var module = ResolveModule(request.Module);
 
             var limit = Math.Max(1, Math.Min(request.Limit > 0 ? request.Limit : 80, 200));
             var query = WebUtility.HtmlDecode(request.Query.Trim());
@@ -305,11 +298,7 @@ namespace BibleNote.Application.Controllers
             if (request == null)
                 return BadRequest("Request body is required.");
 
-            var module = string.IsNullOrWhiteSpace(request.Module)
-                ? configurationManager.ModuleShortName
-                : request.Module.Trim();
-            if (string.IsNullOrWhiteSpace(module))
-                module = "rst";
+            var module = ResolveModule(request.Module);
 
             using (configurationManager.UseTemporarySettings(module, request.UseCommaDelimiter))
             {
@@ -418,11 +407,7 @@ namespace BibleNote.Application.Controllers
             if (request.BookIndex < 1 || request.Chapter < 1 || request.Verse < 0)
                 return BadRequest("bookIndex and chapter must be positive integers. verse must be omitted or positive.");
 
-            var module = string.IsNullOrWhiteSpace(request.Module)
-                ? configurationManager.ModuleShortName
-                : request.Module.Trim();
-            if (string.IsNullOrWhiteSpace(module))
-                module = "rst";
+            var module = ResolveModule(request.Module);
 
             var bible = applicationManager.GetBibleContent(module);
             var moduleInfo = modulesManager.GetModuleInfo(module);
@@ -463,16 +448,8 @@ namespace BibleNote.Application.Controllers
             if (request.BookIndex < 1 || request.Chapter < 1)
                 return BadRequest("bookIndex and chapter must be positive integers.");
 
-            var baseModule = string.IsNullOrWhiteSpace(request.BaseModule)
-                ? configurationManager.ModuleShortName
-                : request.BaseModule.Trim();
-            var module = string.IsNullOrWhiteSpace(request.Module)
-                ? configurationManager.ModuleShortName
-                : request.Module.Trim();
-            if (string.IsNullOrWhiteSpace(baseModule))
-                baseModule = "rst";
-            if (string.IsNullOrWhiteSpace(module))
-                module = "rst";
+            var baseModule = ResolveModule(request.BaseModule);
+            var module = ResolveModule(request.Module);
 
             var baseBible = applicationManager.GetBibleContent(baseModule);
             if (!baseBible.BooksDictionary.TryGetValue(request.BookIndex, out var baseBook))
@@ -538,6 +515,12 @@ namespace BibleNote.Application.Controllers
                 ModuleName = targetModuleInfo.DisplayName,
                 Rows = rows
             };
+        }
+
+        private string ResolveModule(string module)
+        {
+            var name = string.IsNullOrWhiteSpace(module) ? configurationManager.ModuleShortName : module.Trim();
+            return string.IsNullOrWhiteSpace(name) ? "rst" : SystemConstants.NormalizeModuleShortName(name);
         }
 
         private static VerseTextItemResponse GetParallelVerseText(BIBLEBOOK book, string module, ModuleVersePointer pointer)

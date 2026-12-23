@@ -77,6 +77,7 @@ const setupMicrosoftConnectionControlsEl = document.getElementById('setupMicroso
 const setupMicrosoftLoginButton = document.getElementById('setupMicrosoftLogin');
 const setupMicrosoftDeviceCodeEl = document.getElementById('setupMicrosoftDeviceCode');
 const setupMicrosoftUserCodeEl = document.getElementById('setupMicrosoftUserCode');
+const setupCopyMicrosoftCodeButton = document.getElementById('setupCopyMicrosoftCode');
 const setupOpenMicrosoftLoginButton = document.getElementById('setupOpenMicrosoftLogin');
 const setupMicrosoftAccountEl = document.getElementById('setupMicrosoftAccount');
 const setupChangeMicrosoftAccountButton = document.getElementById('setupChangeMicrosoftAccount');

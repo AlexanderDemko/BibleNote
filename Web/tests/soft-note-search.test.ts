@@ -85,6 +85,27 @@ test('phrase note search accepts punctuation between consecutive words', () => {
   }
 });
 
+test('relaxed search returns a bounded excerpt for a match deep in a long document', () => {
+  const db = openCacheDb(':memory:');
+  try {
+    const query = 'общий поиск по длинному документу';
+    const content = `${'Повторяющийся текст документа. '.repeat(4000)}${query}\nКонец главы.`;
+    db.prepare('INSERT INTO pages(id, title, parent_notebook_id) VALUES (?, ?, ?)')
+      .run('long-page', 'Книга', 'library');
+    db.prepare('INSERT INTO pages_fts(page_id, title, content) VALUES (?, ?, ?)')
+      .run('long-page', 'Книга', content);
+
+    const results = searchCacheRelaxed(db, query, { notebookIds:['library'] });
+    assert.equal(results.length, 1);
+    assert.equal(results[0].search_weight, 1);
+    assert.match(results[0].snippet!, /^…/u);
+    assert.ok(results[0].snippet!.includes(query));
+    assert.ok(results[0].snippet!.length < 200);
+  } finally {
+    db.close();
+  }
+});
+
 test('note search can be limited to selected sections', () => {
   const db = openCacheDb(':memory:');
   try {

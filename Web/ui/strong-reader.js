@@ -76,7 +76,6 @@ function createBibleStrongPanel(result, translations) {
   panel.hidden = !bibleStrongEnabled;
   panel.strongHasWords = [result, ...translations.flatMap(item => (item.rows || []).map(row => ({ verses:row.verses })))]
     .some(item => (item.verses || []).some(verse => bibleStrongRanges(verse.richText, String(verse.text || '')).length));
-  panel.strongLocation = { module:result.module, bookIndex:result.bookIndex, chapter:result.chapter };
   renderBibleStrongPanel(panel);
   return panel;
 }
@@ -149,12 +148,8 @@ function renderBibleStrongPanel(panel) {
   if (!panel.strongHasWords) {
     const hint = document.createElement('p');
     hint.className = 'bible-strong-hint';
-    hint.textContent = 'В этой главе нет разметки Стронга. Выберите перевод с номерами, чтобы открывать статьи по словам.';
-    const switchModule = document.createElement('button');
-    switchModule.type = 'button'; switchModule.className = 'bible-strong-switch';
-    switchModule.textContent = 'Синодальный со Стронгом';
-    switchModule.addEventListener('click', () => applyBibleReaderModule('rst-strong').catch(showBibleReaderActionError));
-    panel.append(hint, switchModule);
+    hint.textContent = 'В этой главе нет слов с разметкой Стронга.';
+    panel.append(hint);
   }
   const body = document.createElement('div');
   body.className = 'bible-strong-body'; body.setAttribute('aria-live', 'polite');

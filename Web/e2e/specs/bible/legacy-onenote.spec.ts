@@ -1,5 +1,24 @@
 import { test, expect } from '../../fixtures/app.fixture.js';
 
+test('@bible адрес ссылки из HTML-заметки можно скопировать для открытия в BibleNote', async ({ app, context, page }) => {
+  await context.addInitScript(() => {
+    if (window.top === window) localStorage.setItem('onenote.pageViewMode', 'html');
+  });
+  await page.goto(`${app.baseUrl}/page/page-grace`);
+  const link = page.frameLocator('#content iframe.html-frame').getByRole('link', { name:'Ин 3:16', exact:true }).first();
+  await expect(link).toHaveAttribute('href', 'bnVerse:rst/43%203:16;Ин%203:16');
+  await link.click();
+  await expect(page.locator('#bibleTextDialog')).toBeVisible();
+});
+
+test('@bible ссылки из текстовой заметки переносят модуль и диапазон', async ({ app, appPage:page }) => {
+  await page.goto(`${app.baseUrl}/page/page-grace`);
+  await page.locator('details.bible-page-refs summary').click();
+  const link = page.locator('.bible-page-refs .bible-chip').filter({ hasText:'Ин 3:14-16' });
+  await expect(link).toHaveAttribute('href', /^bnVerse:/);
+  expect(decodeURIComponent((await link.getAttribute('href'))!)).toMatch(/^bnVerse:rst\/43 3:14-16;/);
+});
+
 test('@bible открывает текущую главу через старый BibleNote после перехода по ссылке', async ({ app, appPage: page }) => {
   await page.evaluate(() => localStorage.setItem('biblenote.onenoteLinksOpenInBible', 'true'));
   await page.goto(`${app.baseUrl}/?openBibleRef=${encodeURIComponent('isbtBibleVerse:rst/43 3:16;Ин 3:16')}`);

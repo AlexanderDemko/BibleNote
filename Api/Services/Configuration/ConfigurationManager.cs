@@ -16,8 +16,8 @@ namespace BibleNote.Services.Configuration
 
         public string ModuleShortName
         {
-            get => temporarySettings.Value?.ModuleShortName ?? moduleShortName;
-            set => moduleShortName = value;
+            get => SystemConstants.NormalizeModuleShortName(temporarySettings.Value?.ModuleShortName ?? moduleShortName);
+            set => moduleShortName = SystemConstants.NormalizeModuleShortName(value);
         }
 
         public bool UseCommaDelimiter
@@ -66,7 +66,7 @@ namespace BibleNote.Services.Configuration
             {
                 var settings = JsonSerializer.Deserialize<Settings>(File.ReadAllText(settingsPath));
                 if (!string.IsNullOrWhiteSpace(settings?.ModuleShortName))
-                    moduleShortName = settings.ModuleShortName;
+                    ModuleShortName = settings.ModuleShortName;
                 useCommaDelimiter = settings?.UseCommaDelimiter ?? useCommaDelimiter;
                 Language = settings?.Language ?? Language;
             }

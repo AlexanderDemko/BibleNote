@@ -51,9 +51,11 @@ test('@bible shows Strong for a marked module even in an unmarked chapter and hi
     body.hasStrongNumbers = new URL(route.request().url()).searchParams.get('module') === 'rst';
     await route.fulfill({ response, json:body });
   });
-  await page.goto(`${app.baseUrl}/bible/rst/43/2`);
+  await page.goto(`${app.baseUrl}/bible/rst-strong/43/2`);
+  await expect(page).toHaveURL(/\/bible\/rst\/43\/2$/);
   await expect(page.getByRole('button', { name:'Стронг', exact:true })).toBeVisible();
-  await expect(page.getByRole('complementary', { name:'Словарь Стронга' })).toBeVisible();
+  const panel = page.getByRole('complementary', { name:'Словарь Стронга' });
+  await expect(panel).toContainText('В этой главе нет слов с разметкой Стронга.');
   const picker = page.locator('.bible-reader-panel');
   if (await picker.getAttribute('open') === null) await page.locator('#bibleReaderSummary').click();
   await page.locator('#bibleReaderModule').selectOption('kjv');

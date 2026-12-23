@@ -2,7 +2,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gunzipSync } from 'node:zlib';
 import type Database from 'better-sqlite3';
+import { normalizeBibleModule } from './bible.js';
 
 type VerseIndex = Map<number, number[]>;
 const indexes = new Map<string, { mtimeMs: number; size: number; verses: VerseIndex }>();
@@ -24,7 +26,8 @@ function moduleRoots(): string[] {
 function readVerseIndex(module: string): VerseIndex | undefined {
   if (!module || module === '.' || module === '..' || /[\\/:\0]/.test(module)) return undefined;
   for (const root of moduleRoots()) {
-    const file = path.join(root, module, 'bible.xml');
+    const xmlPath = path.join(root, normalizeBibleModule(module), 'bible.xml');
+    const file = fs.existsSync(xmlPath) ? xmlPath : xmlPath + '.gz';
     if (!fs.existsSync(file)) continue;
     try {
       const stat = fs.statSync(file);
@@ -32,7 +35,9 @@ function readVerseIndex(module: string): VerseIndex | undefined {
       if (cached?.mtimeMs === stat.mtimeMs && cached.size === stat.size) return cached.verses;
       const verses: VerseIndex = new Map();
       // Only coordinates are needed; verse text and markup do not affect the length.
-      const xml = fs.readFileSync(file, 'utf8').replace(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>/g, '');
+      const bytes = fs.readFileSync(file);
+      const xml = (file.endsWith('.gz') ? gunzipSync(bytes) : bytes).toString('utf8')
+        .replace(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>/g, '');
       let book: number | undefined;
       let chapter: number | undefined;
       for (const match of xml.matchAll(/<\/?(?:BIBLEBOOK|CHAPTER|VERS)\b[^>]*>/gi)) {

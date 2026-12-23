@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { bibleParseConfigFromEnv, parsePageWithBibleNote } from './bible.js';
+import { bibleParseConfigFromEnv, normalizeBibleModule, parsePageWithBibleNote } from './bible.js';
 
 const startupTimingStartedAt = Date.now();
 
@@ -258,19 +258,16 @@ export function decodeExternalBibleRefText(rawRef: string): string {
   return decodeUriComponent(payload).trim();
 }
 
-function parseStructuredBibleVerse(rawRef: string, fallbackModule?: string): Record<string, unknown> | undefined {
-  const payload = normalizeBibleProtocol(rawRef)
-    .replace(/^(?:isbtBibleVerse|bnVerse):/i, '')
-    .trim();
-  if (!payload) return undefined;
-  const [machinePart, displayPart] = decodeUriComponent(payload).split(';', 2);
+function parseStructuredBibleVerse(payload: string, fallbackModule?: string): Record<string, unknown> | undefined {
+  const [machinePart, displayPart] = payload.split(';', 2);
   const machine = (machinePart || '').trim();
   const display = (displayPart || '').trim().replace(/\/+$/, '');
   const match = machine.match(/^(?:([^/]+)\/|\/+)(\d+)\s+(\d+)(?::(\d+))?(?:-(?:(\d+):)?(\d+))?$/);
   if (!match) return undefined;
   const [, module, bookIndex, chapter, verse, topChapter, topVerse] = match;
+  const moduleName = module || fallbackModule;
   return {
-    module:module || fallbackModule,
+    module:moduleName && normalizeBibleModule(moduleName),
     originalText:display || machine,
     normalizedRef:display || machine,
     bookIndex:Number(bookIndex),
@@ -282,15 +279,14 @@ function parseStructuredBibleVerse(rawRef: string, fallbackModule?: string): Rec
 }
 
 export async function parseExternalBibleRef(rawRef: string, module?: string): Promise<Record<string, unknown>> {
-  const normalizedRawRef = normalizeBibleProtocol(rawRef);
-  const structuredReference = parseStructuredBibleVerse(
-    normalizedRawRef,
-    module || bibleParseConfigFromEnv().module
-  );
+  const text = decodeExternalBibleRefText(rawRef);
+  if (!text) throw new Error('Bible reference is empty.');
+  const fallbackModule = module || bibleParseConfigFromEnv().module;
+  // Links from OneNote can still contain escaped spaces after the first decode.
+  const structuredReference = parseStructuredBibleVerse(text, fallbackModule)
+    ?? (text.includes('%') ? parseStructuredBibleVerse(decodeUriComponent(text), fallbackModule) : undefined);
   if (structuredReference) return structuredReference;
 
-  const text = decodeExternalBibleRefText(normalizedRawRef);
-  if (!text) throw new Error('Bible reference is empty.');
   await ensureBibleNoteAvailable();
   const bibleConfig = bibleParseConfigFromEnv();
   const parsed = await parsePageWithBibleNote({

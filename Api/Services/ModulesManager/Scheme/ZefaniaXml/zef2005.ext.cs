@@ -159,7 +159,9 @@ namespace BibleNote.Services.ModulesManager.Scheme.ZefaniaXml
 
             string result = null;
 
-            var verseContent = verse.GetValue(true, strongPrefix);
+            // RST's plain text is also used for copying and for matching split verses.
+            var includeStrongNumbers = moduleShortName != "rst" || !string.IsNullOrEmpty(strongPrefix);
+            var verseContent = verse.GetValue(includeStrongNumbers, strongPrefix);
             var shelledVerseContent = ShellVerseText(verseContent);
 
             if (versePointer.PartIndex.HasValue)
