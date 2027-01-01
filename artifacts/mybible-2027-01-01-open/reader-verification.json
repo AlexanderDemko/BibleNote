@@ -1,0 +1,72 @@
+[
+  {
+    "id": "reina-valera",
+    "books": 66,
+    "verses": 31102,
+    "chaptersOpened": 5,
+    "parallelChapterChecks": 12
+  },
+  {
+    "id": "greekm",
+    "books": 66,
+    "verses": 31102,
+    "chaptersOpened": 5,
+    "parallelChapterChecks": 12
+  },
+  {
+    "id": "gsb",
+    "books": 66,
+    "verses": 31102,
+    "chaptersOpened": 5,
+    "parallelChapterChecks": 12
+  },
+  {
+    "id": "greek1550",
+    "books": 27,
+    "verses": 7957,
+    "chaptersOpened": 4,
+    "parallelChapterChecks": 4
+  },
+  {
+    "id": "greek1894",
+    "books": 27,
+    "verses": 7957,
+    "chaptersOpened": 4,
+    "parallelChapterChecks": 4
+  },
+  {
+    "id": "rst77",
+    "books": 77,
+    "verses": 37102,
+    "chaptersOpened": 15,
+    "parallelChapterChecks": 12
+  },
+  {
+    "id": "kjvapoc",
+    "books": 81,
+    "verses": 36822,
+    "chaptersOpened": 19,
+    "parallelChapterChecks": 12
+  },
+  {
+    "id": "cuv-s",
+    "books": 66,
+    "verses": 31021,
+    "chaptersOpened": 5,
+    "parallelChapterChecks": 12
+  },
+  {
+    "id": "cuv-t",
+    "books": 66,
+    "verses": 31021,
+    "chaptersOpened": 5,
+    "parallelChapterChecks": 12
+  },
+  {
+    "id": "darby",
+    "books": 66,
+    "verses": 31170,
+    "chaptersOpened": 5,
+    "parallelChapterChecks": 12
+  }
+]

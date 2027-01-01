@@ -1,0 +1,122 @@
+[
+  {
+    "shortName": "reina-valera",
+    "displayName": "Reina-Valera 1909",
+    "lang": "es",
+    "books": 66,
+    "verses": 31102,
+    "chapters": 1189,
+    "footnotesEmbedded": 0,
+    "mapping": "bnverse:v1",
+    "sha256BibleXml": "5971796e32cfb81ec8de1fdcd6f9f5f3a7af68d4cf3c405e8c7abd4068e430eb",
+    "sha256": "97be0a28144386bdb1395b6f992ea4e9234d7d305b42aa733c917271656a5b3a"
+  },
+  {
+    "shortName": "greekm",
+    "displayName": "Modern Greek Bible, Vamvas 1850",
+    "lang": "el",
+    "books": 66,
+    "verses": 31102,
+    "chapters": 1189,
+    "footnotesEmbedded": 0,
+    "mapping": "legacy-differences",
+    "sha256BibleXml": "2ddfa7821af117474afd293d062774776355a5d1aef9d0e6748cb377ecea2f09",
+    "sha256": "310b8eb1668074865ffaa523a4857c2f8dc9aeb1d15caf4ce183fb9f2018f37e"
+  },
+  {
+    "shortName": "gsb",
+    "displayName": "Schlachter-Bibel 1951",
+    "lang": "de",
+    "books": 66,
+    "verses": 31102,
+    "chapters": 1189,
+    "footnotesEmbedded": 0,
+    "mapping": "legacy-differences",
+    "sha256BibleXml": "38289ed440c74f7b30b8330110b20b2a7a4cedd8f2a63160639d69d8a2716162",
+    "sha256": "8a0c56b144e86a7b6e641b7da183b8f3814f4e9cdad151039267af7e44cb8e95"
+  },
+  {
+    "shortName": "greek1550",
+    "displayName": "Textus Receptus, Stephanus 1550",
+    "lang": "el",
+    "books": 27,
+    "verses": 7957,
+    "chapters": 260,
+    "footnotesEmbedded": 0,
+    "mapping": "legacy-differences",
+    "sha256BibleXml": "7434363749b94f194b8aa08565675711490a57d26e7ea4d828843254811c4126",
+    "sha256": "04279f76472c90a9cad393c669f5a49c6d51da112016ff5565d14fe8d8e16e96"
+  },
+  {
+    "shortName": "greek1894",
+    "displayName": "Textus Receptus, Scrivener 1894",
+    "lang": "el",
+    "books": 27,
+    "verses": 7957,
+    "chapters": 260,
+    "footnotesEmbedded": 0,
+    "mapping": "legacy-differences",
+    "sha256BibleXml": "c070be3542d5cb381f2a61ce977eb943f298baba4bd0f96436e52e5a7bf4a42c",
+    "sha256": "94b70e511fd85d6bbde3ae2d2bac83e4dedddff72db343834670782fa22ccd7f"
+  },
+  {
+    "shortName": "rst77",
+    "displayName": "Синодальный перевод, 77 книг",
+    "lang": "ru",
+    "books": 77,
+    "verses": 37102,
+    "chapters": 1361,
+    "footnotesEmbedded": 0,
+    "mapping": "legacy-differences",
+    "sha256BibleXml": "66d993256ed0152e0624476a80ed80d66077d24fcf4ca4dc95b9b69e17fcd893",
+    "sha256": "cf9b0363a7557544f86443f6367aaa2f1175b17bfc69d0fab25b8905c9cb1afd"
+  },
+  {
+    "shortName": "kjvapoc",
+    "displayName": "King James Version with Apocrypha",
+    "lang": "en",
+    "books": 81,
+    "verses": 36822,
+    "chapters": 1362,
+    "footnotesEmbedded": 0,
+    "mapping": "legacy-differences",
+    "sha256BibleXml": "beac7328fbdc7a0c177fd9dd92c1ed09975e6efd29c36dda7ddc1f76246b5e37",
+    "sha256": "2da3d4b80d06f8eee48fa35bedc67985c8a2a257f3c6572ca7884d75d1481908"
+  },
+  {
+    "shortName": "cuv-s",
+    "displayName": "Chinese Union Version (Simplified)",
+    "lang": "zh",
+    "books": 66,
+    "verses": 31021,
+    "chapters": 1189,
+    "footnotesEmbedded": 0,
+    "mapping": "bnverse:v1",
+    "sha256BibleXml": "eb2b261191f403e136e5b486aea2e1c0c8c9cda9e25b2f5a6c678f629ddd874a",
+    "sha256": "9bac1f0105285916903dc463b9016aef2682e6591a44963573d8561a40cea368"
+  },
+  {
+    "shortName": "cuv-t",
+    "displayName": "Chinese Union Version (Traditional)",
+    "lang": "zh",
+    "books": 66,
+    "verses": 31021,
+    "chapters": 1189,
+    "footnotesEmbedded": 0,
+    "mapping": "bnverse:v1",
+    "sha256BibleXml": "aa7e10824da1c886c999deea3689bcb7118036bebb18fc810c82a6d5bf2108f9",
+    "sha256": "fa573b6fdfcdea980add1720ae9d4ba81e49fcffdb38e39f512697b1c8362d85"
+  },
+  {
+    "shortName": "darby",
+    "displayName": "Bible J. N. Darby, 2024",
+    "lang": "fr",
+    "books": 66,
+    "verses": 31170,
+    "chapters": 1189,
+    "footnotesEmbedded": 0,
+    "mapping": "legacy-differences",
+    "sha256BibleXml": "41021ae39c9bb20cde245696c8322681ab1ee4d4891281136bdfb7ff788f259a",
+    "sha256": "af049256e82144b1481b8058cdf3997b43fedcc71cb583299b33f2343efe69e5"
+  }
+]

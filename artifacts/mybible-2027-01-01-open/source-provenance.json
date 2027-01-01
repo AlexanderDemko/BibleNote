@@ -1,0 +1,94 @@
+[
+  {
+    "id": "reina-valera",
+    "source": "spaRV1909",
+    "url": "https://ebible.org/Scriptures/spaRV1909_vpl.zip",
+    "license": "Public Domain",
+    "licenseURL": "https://ebible.org/spaRV1909/copr.htm",
+    "sourceSHA256": "aeaac748e64842de1a7f35f6ef30676011ebbcd0ed4847d93a46bebf8b8b01d6",
+    "details": "Santa Biblia, Reina-Valera 1909. Verse-only text from eBible.org."
+  },
+  {
+    "id": "greekm",
+    "source": "scrollmapper/bible_databases",
+    "url": "https://github.com/scrollmapper/bible_databases/tree/59b18c5af5845728c275d5b7178ad0d024172b1f/formats/json",
+    "license": "Public Domain",
+    "licenseURL": "https://www.crosswire.org/sword/copyright/ModInfoCopyright.jsp?modName=GreVamvas",
+    "sourceSHA256": "2f72c1e19619237b972d97429b3af91dbdf5b0a8b5187afdf0cec2eb521a9063",
+    "details": "Neophytos Vamvas, 1850. CrossWire GreVamvas text via Scrollmapper."
+  },
+  {
+    "id": "gsb",
+    "source": "deu1951",
+    "url": "https://ebible.org/Scriptures/deu1951_vpl.zip",
+    "license": "CC BY 4.0",
+    "licenseURL": "https://ebible.org/bible/details.php?id=deu1951",
+    "sourceSHA256": "24639302449e33bfcfa54ff96360cef60f9d4218d815acb5f456d0863bc6a3f2",
+    "details": "Die Schlachter-Bibel 1951. Copyright © 1951 Genfer Bibelgesellschaft (Geneva Bible Society). Translation by Franz-Eugen Schlachter. Source: eBible.org, deu1951. Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/ . BibleNote converted the verse-only edition to BNM, added navigation and parallel verse metadata and normalized whitespace. The publisher does not endorse these changes."
+  },
+  {
+    "id": "greek1550",
+    "source": "byztxt/greektext-stephens",
+    "url": "https://github.com/byztxt/greektext-stephens/tree/4314af2042d9e77b2ce5c1c86d0c49325dd81684/textonly",
+    "license": "Public Domain",
+    "licenseURL": "https://github.com/byztxt/greektext-stephens",
+    "sourceSHA256": "7cab9b28f1adb6c8525dcd6bf020ce2159579b666b7544efd51853d792e25a7d",
+    "details": "Robert Estienne, 1550. Transcription by Dr. Maurice A. Robinson. Greek text converted to Unicode without headings or editorial numbering annotations."
+  },
+  {
+    "id": "greek1894",
+    "source": "byztxt/greektext-scrivener",
+    "url": "https://github.com/byztxt/greektext-scrivener/tree/6049a43b135ed870f843b83eb6a04764fc796678/textonly",
+    "license": "Public Domain",
+    "licenseURL": "https://github.com/byztxt/greektext-scrivener",
+    "sourceSHA256": "2f62e7214c2785e368785fe64984f4f1d81214f11e8a9ee309411740957315f9",
+    "details": "F. H. A. Scrivener, 1894. Transcription by Dr. Maurice A. Robinson. Greek text converted to Unicode without headings or editorial numbering annotations."
+  },
+  {
+    "id": "rst77",
+    "source": "onlydotbible/rst",
+    "url": "https://github.com/onlydotbible/rst/tree/00ae4ffbd7a4ac1fb70ebb941109439316e4f5c9/parsed78",
+    "license": "Public Domain",
+    "licenseURL": "https://github.com/onlydotbible/rst#about-sources-об-источнике-данных",
+    "sourceSHA256": "335047311d1885e46e81e9a61960705d99bf14bb56ecfce1529955fa5c08c823",
+    "details": "Russian Synodal Bible. The Prayer of Manasseh is appended to 2 Chronicles 36. Superscriptions and introductory material are included with the first verse. Repeated segments of a verse are joined."
+  },
+  {
+    "id": "kjvapoc",
+    "source": "eng-kjv",
+    "url": "https://ebible.org/Scriptures/eng-kjv_vpl.zip",
+    "license": "Public Domain",
+    "licenseURL": "https://ebible.org/eng-kjv/copyright.htm",
+    "sourceSHA256": "ada5db37d5fd3e6010d8c85fe60a4c88d52b19e2b0e67c082e5e31842df8ac17",
+    "details": "Authorized Version, standardized text of 1769, with Apocrypha. CrossWire Bible Society and eBible.org. The Epistle of Jeremiah (Baruch 6) is listed separately. Additions to Esther 10:4–13 and chapters 11–16 are numbered 1:1–10 and chapters 2–7 as a separate book in BibleNote. See the source notice concerning UK printing restrictions."
+  },
+  {
+    "id": "cuv-s",
+    "source": "cmn-cu89s",
+    "url": "https://ebible.org/Scriptures/cmn-cu89s_vpl.zip",
+    "license": "Public Domain",
+    "licenseURL": "https://ebible.org/bible/details.php?id=cmn-cu89s",
+    "sourceSHA256": "6283137b11bd8181b56f36be2ebd39bbd99102809ef2e0cc74c3d6af954f2265",
+    "details": "Chinese Union Version in simplified script. Verse-only text from eBible.org. Merged verse numbers are from the USFX edition.",
+    "ranges": "https://ebible.org/Scriptures/cmn-cu89s_usfx.zip"
+  },
+  {
+    "id": "cuv-t",
+    "source": "cmn-cu89t",
+    "url": "https://ebible.org/Scriptures/cmn-cu89t_vpl.zip",
+    "license": "Public Domain",
+    "licenseURL": "https://ebible.org/cmn-cu89t/copyright.htm",
+    "sourceSHA256": "df7039d44bc977961f9d515b0591fa95e168e7e2195f017977525919ed24d2a7",
+    "details": "Chinese Union Version in traditional script. Verse-only text from eBible.org. Merged verse numbers are from the USFX edition.",
+    "ranges": "https://ebible.org/Scriptures/cmn-cu89t_usfx.zip"
+  },
+  {
+    "id": "darby",
+    "source": "frajnd",
+    "url": "https://ebible.org/Scriptures/frajnd_vpl.zip",
+    "license": "Public Domain",
+    "licenseURL": "https://ebible.org/bible/details.php?id=frajnd",
+    "sourceSHA256": "93734bba81cff8153629e633a3da2ee48044501be05bdcddc307f14a2d618d02",
+    "details": "French J. N. Darby, Bibles et Publications Chrétiennes, JND v2.0. Hebrew chapter numbering. Verse-only text from eBible.org."
+  }
+]
