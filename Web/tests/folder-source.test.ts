@@ -136,35 +136,47 @@ async function writeStructuredDocx(filePath: string): Promise<void> {
     </Relationships>`);
   zip.folder('word')?.file('styles.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
     <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-      <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:sz w:val="24"/></w:rPr></w:style>
+      <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr><w:spacing w:line="360" w:lineRule="auto" w:after="0"/></w:pPr><w:rPr><w:sz w:val="24"/></w:rPr></w:style>
       <w:style w:type="paragraph" w:styleId="Heading4"><w:name w:val="heading 4"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:before="240" w:after="120"/><w:jc w:val="center"/></w:pPr><w:rPr><w:b/><w:sz w:val="36"/></w:rPr></w:style>
       <w:style w:type="paragraph" w:styleId="BodyText"><w:name w:val="Body Text"/><w:basedOn w:val="Normal"/><w:pPr><w:ind w:firstLine="567"/></w:pPr></w:style>
       <w:style w:type="paragraph" w:styleId="List1"><w:name w:val="Numbered 1"/><w:basedOn w:val="BodyText"/><w:pPr><w:numPr><w:numId w:val="9"/></w:numPr></w:pPr></w:style>
       <w:style w:type="paragraph" w:styleId="List2"><w:name w:val="Numbered 2"/><w:basedOn w:val="BodyText"/><w:pPr><w:numPr><w:numId w:val="7"/></w:numPr></w:pPr></w:style>
+      <w:style w:type="paragraph" w:styleId="BulletBase"><w:name w:val="Bullet base"/><w:basedOn w:val="Normal"/><w:pPr><w:numPr><w:numId w:val="4"/></w:numPr></w:pPr></w:style>
+      <w:style w:type="paragraph" w:styleId="BulletChild"><w:name w:val="Nested bullet"/><w:basedOn w:val="BulletBase"/><w:pPr><w:ind w:left="1701"/></w:pPr></w:style>
     </w:styles>`);
   zip.folder('word')?.file('numbering.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
     <w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
       <w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:pStyle w:val="List1"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum>
       <w:abstractNum w:abstractNumId="2"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="lowerLetter"/><w:pStyle w:val="List2"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum>
+      <w:abstractNum w:abstractNumId="3"><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/><w:pStyle w:val="BulletBase"/><w:lvlText w:val="&#xf0b7;"/></w:lvl></w:abstractNum>
       <w:num w:numId="9"><w:abstractNumId w:val="1"/></w:num>
       <w:num w:numId="7"><w:abstractNumId w:val="2"/></w:num>
+      <w:num w:numId="4"><w:abstractNumId w:val="3"/></w:num>
+      <w:num w:numId="12"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/></w:lvlOverride></w:num>
+      <w:num w:numId="13"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="7"/></w:lvlOverride></w:num>
     </w:numbering>`);
   zip.folder('word')?.file('document.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
     <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
       <w:p><w:pPr><w:pStyle w:val="Heading4"/></w:pPr><w:r><w:t>Положение человека</w:t></w:r></w:p>
       <w:p><w:pPr><w:pStyle w:val="BodyText"/></w:pPr><w:r><w:t>Вводный абзац.</w:t></w:r></w:p>
-      <w:p><w:pPr><w:pStyle w:val="List1"/><w:ind w:left="1134" w:hanging="425"/></w:pPr><w:r><w:t>Первый вопрос?</w:t></w:r></w:p>
+      <w:p><w:pPr><w:pStyle w:val="List1"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="12"/></w:numPr><w:ind w:left="1134" w:hanging="425"/></w:pPr><w:r><w:t>Первый вопрос?</w:t></w:r></w:p>
       <w:p><w:pPr><w:pStyle w:val="List1"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="0"/></w:numPr><w:ind w:left="1134"/></w:pPr><w:r><w:rPr><w:color w:val="0070C0"/></w:rPr><w:t>Первый синий ответ.</w:t></w:r></w:p>
+      <w:p><w:pPr><w:pStyle w:val="BulletChild"/></w:pPr><w:r><w:t>Первый маркер.</w:t></w:r></w:p>
+      <w:p><w:pPr><w:pStyle w:val="BulletChild"/></w:pPr><w:r><w:t>Второй маркер.</w:t></w:r></w:p>
       <w:p><w:pPr><w:pStyle w:val="List1"/><w:ind w:left="1134" w:hanging="425"/></w:pPr><w:r><w:t>Второй вопрос?</w:t></w:r></w:p>
       <w:p><w:pPr><w:pStyle w:val="List1"/><w:ind w:left="1134" w:hanging="425"/></w:pPr><w:r><w:t>Третий вопрос</w:t></w:r></w:p>
       <w:p><w:pPr><w:pStyle w:val="List2"/><w:ind w:left="1701" w:hanging="425"/></w:pPr><w:r><w:t>Вложенный вопрос?</w:t></w:r></w:p>
       <w:p><w:pPr><w:pStyle w:val="List2"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="0"/></w:numPr><w:ind w:left="1701"/></w:pPr><w:r><w:rPr><w:color w:val="0070C0"/></w:rPr><w:t>Вложенный синий ответ.</w:t></w:r></w:p>
-      <w:sectPr/>
+      <w:p><w:r><w:t>Пояснение между пунктами.</w:t></w:r></w:p>
+      <w:p><w:pPr><w:pStyle w:val="List1"/><w:ind w:left="1134"/></w:pPr><w:r><w:t>Продолжение списка.</w:t></w:r></w:p>
+      <w:p><w:pPr><w:pStyle w:val="List1"/><w:numPr><w:numId w:val="13"/></w:numPr><w:ind w:left="1134"/></w:pPr><w:r><w:t>Новый список.</w:t></w:r></w:p>
+      <w:p><w:pPr><w:pStyle w:val="List1"/><w:ind w:left="1134"/></w:pPr><w:r><w:t>Продолжение нового списка.</w:t></w:r></w:p>
+      <w:sectPr><w:pgSz w:w="12240"/><w:pgMar w:left="1440" w:right="1440"/></w:sectPr>
     </w:body></w:document>`);
   fs.writeFileSync(filePath, await zip.generateAsync({ type:'nodebuffer' }));
 }
 
-test('Word DOCX extraction preserves coloured answers and nested list structure', async () => {
+test('Word DOCX extraction preserves list numbering, nested bullets, and paragraph layout', async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'biblenote-word-layout-'));
   try {
     const docxPath = path.join(directory, 'structured.docx');
@@ -176,18 +188,27 @@ test('Word DOCX extraction preserves coloured answers and nested list structure'
     assert.match($('p').filter((_, element) => $(element).text() === 'Вводный абзац.').attr('style') || '', /text-indent:28\.35pt/);
 
     const list = $('body > ol').first();
-    assert.equal(list.children('li').length, 3);
+    assert.deepEqual(list.children('li').map((_, li) => $(li).attr('value')).get(), ['1', '2', '3']);
     assert.match(list.children('li').eq(0).text(), /^Первый вопрос\?/);
     assert.match(list.children('li').eq(1).text(), /^Второй вопрос\?/);
     const firstAnswer = list.children('li').eq(0).children('p.bn-word-list-continuation');
     assert.equal(firstAnswer.text(), 'Первый синий ответ.');
     assert.match(firstAnswer.find('span').attr('style') || '', /color:#0070C0/);
+    const bullets = list.children('li').first().children('ul');
+    assert.deepEqual(bullets.children('li').map((_, li) => $(li).text()).get(), ['Первый маркер.', 'Второй маркер.']);
+    assert.match(bullets.attr('style') || '', /list-style-type:disc;padding-inline-start:28\.35pt/);
+    assert.match(bullets.children('li').first().attr('style') || '', /line-height:1\.5/);
 
     const nestedList = list.children('li').eq(2).children('ol');
     assert.equal(nestedList.children('li').length, 1);
     assert.match(nestedList.children('li').first().text(), /^Вложенный вопрос\?/);
     assert.match(nestedList.find('p.bn-word-list-continuation span').attr('style') || '', /color:#0070C0/);
-    assert.match($('style[data-biblenote-word]').text(), /ol ol\{list-style-type:lower-alpha\}/);
+    assert.match(nestedList.attr('style') || '', /list-style-type:lower-alpha/);
+    const fragments = $('body > ol').slice(1);
+    assert.equal(fragments.length, 2);
+    assert.deepEqual(fragments.map((_, ol) => $(ol).attr('start')).get(), ['4', '7']);
+    assert.deepEqual(fragments.eq(1).children('li').map((_, li) => $(li).attr('value')).get(), ['7', '8']);
+    assert.equal($('body').attr('style'), '--bn-word-text-width:468pt');
   } finally {
     fs.rmSync(directory, { recursive:true, force:true });
   }
@@ -329,7 +350,7 @@ test('folder quick sync refreshes a cached PDF after the extraction algorithm ch
   }
 });
 
-test('folder quick sync re-extracts unchanged Word files when figure layout handling changes', async () => {
+test('folder quick sync refreshes unchanged Word files after a layout change and a metadata-only sync', async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'biblenote-folder-word-version-'));
   const dbPath = path.join(directory, 'cache.sqlite');
   const notesPath = path.join(directory, 'notes');
@@ -351,6 +372,8 @@ test('folder quick sync re-extracts unchanged Word files when figure layout hand
     } finally {
       db.close();
     }
+    const metadata = await syncOneNoteCache({ dbPath, parseBibleRefs:false, metadataOnly:true });
+    assert.equal(metadata.contentDownloaded, 0);
     const refreshed = await syncOneNoteCache({ dbPath, parseBibleRefs:false });
     assert.equal(refreshed.contentDownloaded, 1);
     const unchanged = await syncOneNoteCache({ dbPath, parseBibleRefs:false });

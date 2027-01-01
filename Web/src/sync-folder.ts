@@ -144,7 +144,10 @@ export async function syncFolderCache(options: SyncOptions = {}): Promise<SyncRe
       for (const section of sections) upsertSection(db, section, syncedAt);
       for (const page of pages) {
         mergeCachedFolderDiagnostics(getCachedPageMetadata(db, page.id), page);
-        upsertPageMetadata(db, page, syncedAt);
+        upsertPageMetadata(db, {
+          ...page,
+          links:{ ...page.links, folder:{ ...page.links.folder, extractionVersion:page.cachedExtractionVersion } }
+        }, syncedAt);
       }
       for (const section of sections) {
         markSectionPagesScanned(
@@ -166,6 +169,7 @@ export async function syncFolderCache(options: SyncOptions = {}): Promise<SyncRe
     let contentDownloaded = 0;
     let contentErrors = 0;
     let wordComUnavailable: WordComUnavailableError | undefined;
+    const refreshedLayouts = new Set<string>();
     options.onProgress?.({
       phase:'content', contentDone:0, contentTotal:pagesToRead.length, contentSkipped,
       message:'Reading files from folders'
@@ -183,8 +187,14 @@ export async function syncFolderCache(options: SyncOptions = {}): Promise<SyncRe
         page.links.folder.quality = extracted.quality;
         page.links.folder.qualityMessage = extracted.qualityMessage;
         page.links.folder.warnings = extracted.warnings;
-        upsertPageMetadata(db, page, nowIso());
-        updatePageContent(db, page.id, extracted.text, extracted.html, page.lastModifiedDateTime, nowIso(), null);
+        const extractedAt = nowIso();
+        db.transaction(() => {
+          upsertPageMetadata(db, page, extractedAt);
+          updatePageContent(db, page.id, extracted.text, extracted.html, page.lastModifiedDateTime, extractedAt, null);
+        })();
+        if (page.links.folder.extractionVersion != null && page.cachedExtractionVersion !== page.links.folder.extractionVersion) {
+          refreshedLayouts.add(page.id);
+        }
         contentDownloaded += 1;
         runtimeLog('sync-folder', 'Extracted folder file', {
           pageId:page.id, path:page.links.folder.path, format:extracted.format,
@@ -232,7 +242,8 @@ export async function syncFolderCache(options: SyncOptions = {}): Promise<SyncRe
           .filter((page): page is NonNullable<ReturnType<typeof getCachedPageSyncState>> =>
             Boolean(page?.has_nonempty_content_text && page.has_content_html && page.content_hash && !page.deleted_at));
         const pagesToParse = candidates.filter(page => shouldParseBibleRefs(
-          db, page.id, page.content_hash!, bibleConfig.module, bibleParserVersion, options.forceBibleParse
+          db, page.id, page.content_hash!, bibleConfig.module, bibleParserVersion,
+          options.forceBibleParse || refreshedLayouts.has(page.id)
         ));
         bibleRefsParseSkipped = candidates.length - pagesToParse.length;
         options.onProgress?.({

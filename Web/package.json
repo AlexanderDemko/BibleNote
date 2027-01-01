@@ -1,6 +1,6 @@
 {
   "name": "biblenote",
-  "version": "4.0.85",
+  "version": "4.0.86",
   "description": "BibleNote desktop and OneNote cache application.",
   "type": "module",
   "engines": {
@@ -76,17 +76,18 @@
     "typescript": "^5.8.0"
   },
   "overrides": {
+    "@isaacs/nonrecursive-glob-match": "^1.1.13",
     "css-what": "^8.1.0",
     "domutils": "^4.1.0",
     "fast-uri": "^3.1.9",
     "parse5": "^8.1.1",
-    "tar": "^8.0.2",
+    "tar": "^8.2.1",
     "@electron/universal": {
-      "minimatch": "^11.0.8"
+      "minimatch": "^11.0.25"
     },
     "app-builder-lib": {
       "@electron/get": "^5.1.0",
-      "minimatch": "^11.0.8",
+      "minimatch": "^11.0.25",
       "semver": "^7.8.6"
     }
   },

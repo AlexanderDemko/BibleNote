@@ -145,6 +145,7 @@ function pageHtmlFrameSrcdoc(rawHtml, bibleParagraphs, targetParagraphIndexes = 
     `;
     doc.head.append(style);
     const used = new Set();
+    const usedLinks = new Set();
     const activeTargetIndexByParagraph = new Map(
       targetParagraphIndexes.filter(Number.isInteger).map((paragraphIndex, targetIndex) => [paragraphIndex, targetIndex])
     );
@@ -176,8 +177,8 @@ function pageHtmlFrameSrcdoc(rawHtml, bibleParagraphs, targetParagraphIndexes = 
     };
     const markReferenceLinks = (element, paragraphItem) => {
       if (!element) return;
-      const links = [...element.querySelectorAll('a[href],a[data-onenote-bible-href]')];
-      const usedLinks = new Set();
+      const links = [...element.querySelectorAll('a[href],a[data-onenote-bible-href]')]
+        .filter(link => !element.matches('li') || link.closest('li') === element);
       for (const ref of paragraphItem.references) {
         const key = bibleOccurrenceKey({
           paragraphIndex:paragraphItem.index,
@@ -199,7 +200,7 @@ function pageHtmlFrameSrcdoc(rawHtml, bibleParagraphs, targetParagraphIndexes = 
       return normalizeParagraphText([...element.childNodes]
         .filter(node => node.nodeType !== Node.ELEMENT_NODE || !node.matches('ol,ul'))
         .map(node => node.textContent || '')
-        .join(' '));
+        .join(''));
     };
     const targetHighlightElement = (element, targetText, references) => {
       const paragraphBlockSelector = 'p,li,blockquote,h1,h2,h3,h4,h5,h6';
@@ -251,6 +252,7 @@ function pageHtmlFrameSrcdoc(rawHtml, bibleParagraphs, targetParagraphIndexes = 
       exactCandidatesByText.set(candidate.text, exactCandidates);
     }
     const bibleLinks = [...doc.body.querySelectorAll('a[href],a[data-onenote-bible-href]')];
+    const unmatchedParagraphs = [];
     for (const paragraphItem of paragraphItems) {
       const targetText = paragraphItem.text;
       let best = null;
@@ -268,13 +270,16 @@ function pageHtmlFrameSrcdoc(rawHtml, bibleParagraphs, targetParagraphIndexes = 
         markReferenceLinks(best.element, paragraphItem);
         const highlightElement = targetHighlightElement(best.element, targetText, paragraphItem.references);
         if (highlightElement) markParagraphElement(highlightElement, paragraphItem.index);
-        continue;
+      } else {
+        unmatchedParagraphs.push(paragraphItem);
       }
-      const link = bibleLinks.find(item => refMatchesTarget(item, paragraphItem.references));
+    }
+    for (const paragraphItem of unmatchedParagraphs) {
+      const link = bibleLinks.find(item => !usedLinks.has(item) && refMatchesTarget(item, paragraphItem.references));
       const target = link?.closest('li,p,td,th,blockquote,div') || link;
       if (target && !used.has(target)) {
         markReferenceLinks(target, paragraphItem);
-        const highlightElement = targetHighlightElement(target, targetText, paragraphItem.references);
+        const highlightElement = targetHighlightElement(target, paragraphItem.text, paragraphItem.references);
         if (highlightElement) markParagraphElement(highlightElement, paragraphItem.index);
       }
     }

@@ -7,7 +7,7 @@ import { htmlToText } from './html.js';
 
 export const folderSourceExtensions = new Set(['.html', '.htm', '.txt', '.doc', '.docx', '.pdf']);
 export const pdfExtractionVersion = 4;
-export const wordExtractionVersion = 2;
+export const wordExtractionVersion = 3;
 
 export type FolderExtractionQuality = 'textual' | 'heuristic' | 'requires_ocr';
 
@@ -189,15 +189,18 @@ type WordParagraphLayout = {
   hanging?: number;
   before?: number;
   after?: number;
+  line?: number;
+  lineRule?: string;
   alignment?: string;
+  fontFamily?: string;
   fontSize?: number;
   bold?: boolean;
 };
 
 type WordParagraphMetadata = {
   text: string;
-  styleName: string;
   directNumId?: string;
+  list?: WordListItem;
   layout: WordParagraphLayout;
   runs: WordRunMetadata[];
   figure?: { id: string; role: 'image' | 'caption'; width?: number };
@@ -205,9 +208,28 @@ type WordParagraphMetadata = {
 
 type WordStyleMetadata = {
   basedOn?: string;
-  name: string;
+  numbering: WordNumberingReference;
   paragraph: WordParagraphLayout;
-  run: Pick<WordParagraphLayout, 'fontSize' | 'bold'> & { color?: string };
+  run: Pick<WordParagraphLayout, 'fontFamily' | 'fontSize' | 'bold'> & { color?: string };
+};
+
+type WordNumberingReference = { numId?: string; level?: number; styleId?: string };
+
+type WordListLevel = {
+  format?: string;
+  marker?: string;
+  start?: number;
+  restart?: number;
+  styleId?: string;
+  layout: WordParagraphLayout;
+};
+
+type WordListItem = {
+  numId: string;
+  level: number;
+  format: string;
+  value: number;
+  marker?: string;
 };
 
 function wordXmlChild($: cheerio.CheerioAPI, element: any, name: string): cheerio.Cheerio<any> {
@@ -253,6 +275,8 @@ function readWordParagraphLayout($: cheerio.CheerioAPI, properties: cheerio.Chee
     hanging:wordXmlNumber(indentation.attr('w:hanging')),
     before:wordXmlNumber(spacing.attr('w:before')),
     after:wordXmlNumber(spacing.attr('w:after')),
+    line:wordXmlNumber(spacing.attr('w:line')),
+    lineRule:spacing.attr('w:lineRule'),
     alignment:wordXmlValue(properties.children('w\\:jc').first()),
     fontSize:fontSize == null ? undefined : fontSize / 2,
     bold:wordBooleanProperty(runProperties.children('w\\:b').first())
@@ -264,12 +288,159 @@ function readWordRunStyle($: cheerio.CheerioAPI, properties: cheerio.Cheerio<any
   const fontSize = wordXmlNumber(wordXmlValue(properties.children('w\\:sz').first()));
   const rawColor = wordXmlValue(properties.children('w\\:color').first());
   const color = rawColor && /^[0-9a-f]{6}$/iu.test(rawColor) ? rawColor.toUpperCase() : undefined;
+  const fonts = properties.children('w\\:rFonts').first();
+  const fontFamily = fonts.attr('w:ascii') ?? fonts.attr('w:hAnsi');
   return {
     color,
+    fontFamily:fontFamily && /^[\p{L}\d _-]{1,100}$/u.test(fontFamily) ? fontFamily : undefined,
     fontSize:fontSize == null ? undefined : fontSize / 2,
     bold:wordBooleanProperty(properties.children('w\\:b').first())
   };
 }
+
+function readWordNumberingReference(properties: cheerio.Cheerio<any>): WordNumberingReference {
+  const numbering = properties.children('w\\:numPr').first();
+  return {
+    numId:wordXmlValue(numbering.children('w\\:numId').first()),
+    level:wordXmlNumber(wordXmlValue(numbering.children('w\\:ilvl').first()))
+  };
+}
+
+function readWordListLevel($: cheerio.CheerioAPI, level: cheerio.Cheerio<any>): WordListLevel {
+  return {
+    format:wordXmlValue(level.children('w\\:numFmt').first()),
+    marker:level.children('w\\:lvlText').attr('w:val'),
+    start:wordXmlNumber(wordXmlValue(level.children('w\\:start').first())),
+    restart:wordXmlNumber(wordXmlValue(level.children('w\\:lvlRestart').first())),
+    styleId:wordXmlValue(level.children('w\\:pStyle').first()),
+    layout:readWordParagraphLayout($, level.children('w\\:pPr').first())
+  };
+}
+
+function createWordListReader(source: string, resolveStyle: (id: string) => WordStyleMetadata) {
+  const $ = cheerio.load(source, { xmlMode:true });
+  const abstracts = new Map<string, { levels: Map<number, WordListLevel>; styleLink?: string }>();
+  $('w\\:abstractNum').each((_, element) => {
+    const abstract = $(element);
+    const id = abstract.attr('w:abstractNumId');
+    if (!id) return;
+    const levels = new Map<number, WordListLevel>();
+    abstract.children('w\\:lvl').each((_, element) => {
+      const level = $(element);
+      levels.set(wordXmlNumber(level.attr('w:ilvl')) ?? 0, readWordListLevel($, level));
+    });
+    abstracts.set(id, { levels, styleLink:wordXmlValue(abstract.children('w\\:numStyleLink').first()) });
+  });
+  const instances = new Map<string, { abstractId: string; overrides: Map<number, WordListLevel> }>();
+  $('w\\:num').each((_, element) => {
+    const num = $(element);
+    const id = num.attr('w:numId');
+    const abstractId = wordXmlValue(num.children('w\\:abstractNumId').first());
+    if (!id || !abstractId) return;
+    const overrides = new Map<number, WordListLevel>();
+    num.children('w\\:lvlOverride').each((_, element) => {
+      const override = $(element);
+      const level = wordXmlNumber(override.attr('w:ilvl'));
+      if (level == null) return;
+      const properties = readWordListLevel($, override.children('w\\:lvl').first());
+      properties.start = wordXmlNumber(wordXmlValue(override.children('w\\:startOverride').first())) ?? properties.start;
+      overrides.set(level, properties);
+    });
+    instances.set(id, { abstractId, overrides });
+  });
+
+  const resolvedLevels = new Map<string, Map<number, WordListLevel>>();
+  function getLevels(numId: string, seen = new Set<string>()): Map<number, WordListLevel> | undefined {
+    if (seen.has(numId)) return;
+    if (resolvedLevels.has(numId)) return resolvedLevels.get(numId);
+    const instance = instances.get(numId);
+    const abstract = instance && abstracts.get(instance.abstractId);
+    if (!instance || !abstract) return;
+    seen.add(numId);
+    const linkedId = abstract.styleLink && resolveStyle(abstract.styleLink).numbering.numId;
+    const levels = new Map((linkedId ? getLevels(linkedId, seen) : undefined) ?? abstract.levels);
+    for (const [level, override] of instance.overrides) {
+      const base = levels.get(level) ?? { layout:{} };
+      levels.set(level, { ...mergeDefined(base, override), layout:mergeDefined(base.layout, override.layout) });
+    }
+    resolvedLevels.set(numId, levels);
+    return levels;
+  }
+
+  const styleInstances = new Map<string, string>();
+  for (const [id, instance] of instances) {
+    if (instance.overrides.size) continue;
+    for (const level of getLevels(id)?.values() ?? []) {
+      if (level.styleId && !styleInstances.has(level.styleId)) styleInstances.set(level.styleId, id);
+    }
+  }
+  const currentInstances = new Map<string, string>();
+  const counters = new Map<string, Map<number, number>>();
+
+  return (direct: WordNumberingReference, style: WordNumberingReference, styleId: string | undefined) => {
+    if (direct.numId === '0') return;
+    const styleNumId = style.numId ?? (styleId && styleInstances.get(styleId));
+    const numId = direct.numId ?? (styleNumId && (currentInstances.get(styleNumId) ?? styleNumId));
+    if (!numId || numId === '0') return;
+    const levels = getLevels(numId);
+    if (!levels) return;
+    const styleLevel = [...levels].find(([, level]) => level.styleId
+      && (level.styleId === styleId || level.styleId === style.styleId))?.[0];
+    const level = direct.level ?? styleLevel ?? style.level ?? 0;
+    const definition = levels.get(level);
+    if (!definition) return;
+
+    // A restart applied to the first paragraph creates a new numbering instance in Word.
+    // Later paragraphs of the same style can continue that instance through their style alone.
+    if (direct.numId && styleNumId && instances.get(numId)?.abstractId === instances.get(styleNumId)?.abstractId) {
+      currentInstances.set(styleNumId, numId);
+    }
+
+    const values = counters.get(numId) ?? new Map<number, number>();
+    const value = values.has(level) ? values.get(level)! + 1 : definition.start ?? 1;
+    values.set(level, value);
+    for (const deeper of values.keys()) {
+      const restart = levels.get(deeper)?.restart ?? deeper;
+      if (deeper > level && restart > 0 && level < restart) values.delete(deeper);
+    }
+    counters.set(numId, values);
+
+    const format = definition.format ?? 'decimal';
+    let marker = definition.marker;
+    if (format !== 'bullet' && marker === `%${level + 1}.`) marker = undefined;
+    if (format !== 'bullet' && marker != null) {
+      marker = marker.replace(/%([1-9])/g, (_, index) => {
+        const referenced = Number(index) - 1;
+        if (referenced > level) return '';
+        const referencedLevel = levels.get(referenced);
+        const number = values.get(referenced) ?? referencedLevel?.start ?? 1;
+        return formatWordListNumber(number, referencedLevel?.format);
+      });
+    }
+    return { item:{ numId, level, format, value, marker }, layout:definition.layout };
+  };
+}
+
+function formatWordListNumber(value: number, format: string | undefined): string {
+  if ((format === 'lowerLetter' || format === 'upperLetter') && value > 0 && value <= 2600) {
+    const first = format === 'lowerLetter' ? 97 : 65;
+    return String.fromCharCode(first + (value - 1) % 26).repeat(Math.ceil(value / 26));
+  }
+  if ((format === 'lowerRoman' || format === 'upperRoman') && value > 0 && value < 4000) {
+    let result = '';
+    for (const [letter, amount] of wordRomanNumerals) {
+      result += letter.repeat(Math.floor(value / amount));
+      value %= amount;
+    }
+    return format === 'lowerRoman' ? result.toLowerCase() : result;
+  }
+  return format === 'decimalZero' ? String(value).padStart(2, '0') : String(value);
+}
+
+const wordRomanNumerals = [
+  ['M', 1000], ['CM', 900], ['D', 500], ['CD', 400], ['C', 100], ['XC', 90], ['L', 50],
+  ['XL', 40], ['X', 10], ['IX', 9], ['V', 5], ['IV', 4], ['I', 1]
+] as const;
 
 function wordParagraphText($: cheerio.CheerioAPI, paragraph: any): string {
   return $(paragraph).find('w\\:t,w\\:tab,w\\:br').toArray()
@@ -280,44 +451,51 @@ function wordParagraphText($: cheerio.CheerioAPI, paragraph: any): string {
     }).join('');
 }
 
-async function readWordDocumentMetadata(buffer: Buffer): Promise<WordParagraphMetadata[]> {
+async function readWordDocumentMetadata(buffer: Buffer): Promise<{ paragraphs: WordParagraphMetadata[]; width?: number }> {
   const { default:JSZip } = await import('jszip');
   const zip = await JSZip.loadAsync(buffer);
-  const documentSource = await zip.file('word/document.xml')?.async('text');
-  if (!documentSource) return [];
-  const stylesSource = await zip.file('word/styles.xml')?.async('text');
+  const [documentSource, stylesSource, numberingSource] = await Promise.all(
+    ['document', 'styles', 'numbering'].map(part => zip.file(`word/${part}.xml`)?.async('text'))
+  );
+  if (!documentSource) return { paragraphs:[] };
   const $document = cheerio.load(documentSource, { xmlMode:true });
   const $styles = cheerio.load(stylesSource || '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>', { xmlMode:true });
   const styles = new Map<string, WordStyleMetadata>();
+  let defaultStyleId: string | undefined;
   $styles('w\\:style').each((_, element) => {
     const style = $styles(element);
     const styleId = style.attr('w:styleId') ?? style.attr('styleId');
     if (!styleId) return;
     const name = wordXmlValue(style.children('w\\:name').first()) || '';
     const heading = /^(?:heading|заголовок)\s*([1-9])$/iu.exec(name.trim());
+    if (style.attr('w:type') === 'paragraph' && ['1', 'true', 'on'].includes(style.attr('w:default') ?? '')) defaultStyleId = styleId;
+    const properties = style.children('w\\:pPr').first();
+    const numbering = readWordNumberingReference(properties);
+    if (numbering.numId != null) numbering.styleId = styleId;
     styles.set(styleId, {
       basedOn:wordXmlValue(style.children('w\\:basedOn').first()),
-      name,
+      numbering,
       paragraph:mergeDefined(
         heading ? { outlineLevel:Number(heading[1]) - 1 } : {},
-        readWordParagraphLayout($styles, style.children('w\\:pPr').first())
+        readWordParagraphLayout($styles, properties)
       ),
       run:readWordRunStyle($styles, style.children('w\\:rPr').first())
     });
   });
   const resolvedStyles = new Map<string, WordStyleMetadata>();
+  const emptyStyle: WordStyleMetadata = { numbering:{}, paragraph:{}, run:{} };
   const resolveStyle = (styleId: string | undefined, active = new Set<string>()): WordStyleMetadata => {
-    if (!styleId) return { name:'', paragraph:{}, run:{} };
+    if (!styleId) return emptyStyle;
     const cached = resolvedStyles.get(styleId);
     if (cached) return cached;
     const own = styles.get(styleId);
-    if (!own || active.has(styleId)) return own || { name:'', paragraph:{}, run:{} };
+    if (!own || active.has(styleId)) return own || emptyStyle;
     active.add(styleId);
     const parent = resolveStyle(own.basedOn, active);
     active.delete(styleId);
     const resolved = {
       basedOn:own.basedOn,
-      name:own.name || parent.name,
+      numbering:mergeDefined(parent.numbering, own.numbering),
       paragraph:mergeDefined(parent.paragraph, own.paragraph),
       run:mergeDefined(parent.run, own.run)
     };
@@ -328,19 +506,36 @@ async function readWordDocumentMetadata(buffer: Buffer): Promise<WordParagraphMe
     $styles,
     $styles('w\\:docDefaults').first().find('w\\:rPrDefault > w\\:rPr').first()
   );
+  const paragraphDefaults = readWordParagraphLayout(
+    $styles,
+    $styles('w\\:docDefaults').first().find('w\\:pPrDefault > w\\:pPr').first()
+  );
+  const readListItem = createWordListReader(numberingSource ?? '', resolveStyle);
 
-  return $document('w\\:p').toArray().map(paragraph => {
+  const widths = $document('w\\:sectPr').toArray().map(section => {
+    const page = wordXmlChild($document, section, 'pgSz');
+    const margins = wordXmlChild($document, section, 'pgMar');
+    return (wordXmlNumber(page.attr('w:w')) ?? 0)
+      - (wordXmlNumber(margins.attr('w:left')) ?? 0)
+      - (wordXmlNumber(margins.attr('w:right')) ?? 0)
+      - (wordXmlNumber(margins.attr('w:gutter')) ?? 0);
+  }).filter(width => width > 0);
+
+  const paragraphs = $document('w\\:p').toArray().map(paragraph => {
     const paragraphProperties = wordXmlChild($document, paragraph, 'pPr');
-    const styleId = wordXmlValue(paragraphProperties.children('w\\:pStyle').first());
+    const styleId = wordXmlValue(paragraphProperties.children('w\\:pStyle').first()) ?? defaultStyleId;
     const paragraphStyle = resolveStyle(styleId);
-    const layout = mergeDefined(paragraphStyle.paragraph, readWordParagraphLayout($document, paragraphProperties));
-    const directNumId = wordXmlValue(paragraphProperties.children('w\\:numPr').first().children('w\\:numId').first());
+    const direct = readWordNumberingReference(paragraphProperties);
+    const list = readListItem(direct, paragraphStyle.numbering, styleId);
+    const inheritedLayout = mergeDefined(mergeDefined(paragraphDefaults, list?.layout ?? {}), paragraphStyle.paragraph);
+    const paragraphRun = mergeDefined(docDefaults, paragraphStyle.run);
+    const layout = mergeDefined(mergeDefined(inheritedLayout, paragraphRun), readWordParagraphLayout($document, paragraphProperties));
     const runs = $document(paragraph).find('w\\:r').toArray()
       .filter(run => $document(run).parents('w\\:p').first().get(0) === paragraph)
       .map(run => {
         const runProperties = wordXmlChild($document, run, 'rPr');
         const runStyleId = wordXmlValue(runProperties.children('w\\:rStyle').first());
-        const inheritedRun = mergeDefined(docDefaults, mergeDefined(paragraphStyle.run, resolveStyle(runStyleId).run));
+        const inheritedRun = mergeDefined(paragraphRun, resolveStyle(runStyleId).run);
         const runStyle = mergeDefined(inheritedRun, readWordRunStyle($document, runProperties));
         return {
           text:$document(run).find('w\\:t').toArray().map(textNode => $document(textNode).text()).join(''),
@@ -351,9 +546,9 @@ async function readWordDocumentMetadata(buffer: Buffer): Promise<WordParagraphMe
     const figureRole = $document(paragraph).attr('bn:role');
     return {
       text:wordParagraphText($document, paragraph),
-      styleName:paragraphStyle.name,
-      directNumId,
-      layout:mergeDefined(layout, paragraphStyle.run),
+      directNumId:direct.numId,
+      list:list?.item,
+      layout,
       runs,
       ...(/^\d+$/u.test(figureId) && (figureRole === 'image' || figureRole === 'caption') ? {
         figure:{
@@ -364,6 +559,7 @@ async function readWordDocumentMetadata(buffer: Buffer): Promise<WordParagraphMe
       } : {})
     };
   });
+  return { paragraphs, width:widths.length ? Math.max(...widths) : undefined };
 }
 
 function wordElementText(element: any): string {
@@ -382,12 +578,18 @@ function wordParagraphCss(layout: WordParagraphLayout): string {
   if (['left', 'right', 'center', 'justify'].includes(alignment || '')) declarations.push(`text-align:${alignment}`);
   if (layout.start) declarations.push(`margin-left:${wordPoints(layout.start)}`);
   if (layout.end) declarations.push(`margin-right:${wordPoints(layout.end)}`);
-  if (layout.firstLine) declarations.push(`text-indent:${wordPoints(layout.firstLine)}`);
-  else if (layout.hanging) declarations.push(`text-indent:-${wordPoints(layout.hanging)}`);
+  if (layout.hanging) declarations.push(`text-indent:${wordPoints(-layout.hanging)}`);
+  else if (layout.firstLine) declarations.push(`text-indent:${wordPoints(layout.firstLine)}`);
   if (layout.before != null) declarations.push(`margin-top:${wordPoints(layout.before)}`);
   if (layout.after != null) declarations.push(`margin-bottom:${wordPoints(layout.after)}`);
+  if (layout.line && layout.line > 0) {
+    if (layout.lineRule === 'exact') declarations.push(`line-height:${wordPoints(layout.line)}`);
+    else if (layout.lineRule === 'atLeast') declarations.push(`line-height:max(1.2em,${wordPoints(layout.line)})`);
+    else declarations.push(`line-height:${Math.round(layout.line / 240 * 1000) / 1000}`);
+  }
+  if (layout.fontFamily) declarations.push(`font-family:${layout.fontFamily}`);
   if (layout.fontSize) declarations.push(`font-size:${layout.fontSize}pt`);
-  if (layout.bold) declarations.push('font-weight:700');
+  if (layout.bold != null) declarations.push(`font-weight:${layout.bold ? 700 : 400}`);
   return declarations.join(';');
 }
 
@@ -397,15 +599,9 @@ function wordHeadingTarget(outlineLevel: number | undefined): string {
   return level <= 6 ? `h${level}` : `p[role='heading'][aria-level='${level}']`;
 }
 
-function wordContinuationPath(level: number): string {
-  return Array.from({ length:level + 1 }, () => 'ol|ul > li').join(' > ')
-    + ' > p.bn-word-list-continuation:fresh';
-}
-
 function createWordDocumentTransform(metadata: WordParagraphMetadata[], styleMap: string[]): (document: any) => any {
   let paragraphIndex = 0;
   const styleRules = new Map<string, string>();
-  const listIndents: number[] = [];
   const ensureRule = (key: string, rule: string): string => {
     const existing = styleRules.get(key);
     if (existing) return existing;
@@ -440,13 +636,14 @@ function createWordDocumentTransform(metadata: WordParagraphMetadata[], styleMap
   const visit = (element: any): any => {
     if (element?.type === 'paragraph') {
       const elementText = wordElementText(element).replace(/\s+/gu, ' ').trim();
-      let matchingIndex = metadata.findIndex((paragraph, index) =>
-        index >= paragraphIndex && paragraph.text.replace(/\s+/gu, ' ').trim() === elementText
-      );
-      if (matchingIndex < 0) matchingIndex = paragraphIndex;
-      const paragraph = metadata[matchingIndex] || { text:'', styleName:'', layout:{}, runs:[] };
+      let matchingIndex = paragraphIndex;
+      while (matchingIndex < metadata.length && metadata[matchingIndex].text.replace(/\s+/gu, ' ').trim() !== elementText) {
+        matchingIndex += 1;
+      }
+      if (matchingIndex === metadata.length) matchingIndex = paragraphIndex;
+      const paragraph = metadata[matchingIndex] || { text:'', layout:{}, runs:[] };
       paragraphIndex = Math.min(metadata.length, matchingIndex + 1);
-      let transformed = { ...element, children:transformParagraphChildren(element, paragraph) };
+      const transformed = { ...element, children:transformParagraphChildren(element, paragraph) };
       const css = wordParagraphCss(paragraph.layout);
       const target = wordHeadingTarget(paragraph.layout.outlineLevel);
       if (paragraph.figure) {
@@ -460,45 +657,20 @@ function createWordDocumentTransform(metadata: WordParagraphMetadata[], styleMap
         return { ...transformed, numbering:null, styleId };
       }
       if (target !== 'p') {
-        listIndents.splice(0);
         const styleId = ensureRule(
           `outline:${target}:${css}`,
           `p.{styleId} => ${target}${css ? `[style='${css}']` : ''}:fresh`
         );
         return { ...transformed, styleId };
       }
-      const start = Number(paragraph.layout.start);
-      if (element.numbering) {
-        let level = Number(element.numbering.level) || 0;
-        if (Number.isFinite(start) && start > 0) {
-          const matchingLevel = listIndents.findIndex(indent => Math.abs(indent - start) <= 20);
-          if (matchingLevel >= 0) {
-            listIndents.splice(matchingLevel + 1);
-            level = matchingLevel;
-          } else if (listIndents.length === 0 || start > listIndents[listIndents.length - 1] + 20) {
-            listIndents.push(start);
-            level = listIndents.length - 1;
-          } else {
-            while (listIndents.length > 0 && start < listIndents[listIndents.length - 1] - 20) listIndents.pop();
-            if (listIndents.length === 0) listIndents.push(start);
-            else listIndents[listIndents.length - 1] = start;
-            level = listIndents.length - 1;
-          }
-        }
-        transformed = { ...transformed, numbering:{ ...element.numbering, level } };
-        return transformed;
+      if (paragraph.list || paragraph.directNumId === '0') {
+        const styleId = ensureRule(
+          `list:${matchingIndex}`,
+          `p.{styleId} => p[data-bn-word-item='${matchingIndex}']${css ? `[style='${css}']` : ''}:fresh`
+        );
+        return { ...transformed, numbering:null, styleId };
       }
-      if (paragraph.directNumId === '0' && Number.isFinite(start) && start > 0) {
-        const level = listIndents.findIndex(indent => Math.abs(indent - start) <= 20);
-        if (level >= 0) {
-          const styleId = ensureRule(
-            `continuation:${level}`,
-            `p.{styleId} => ${wordContinuationPath(level)}`
-          );
-          return { ...transformed, styleId };
-        }
-      }
-      if (paragraph.text.trim()) listIndents.splice(0);
+      if (element.numbering) return transformed;
       if (!css && paragraph.layout.outlineLevel == null) return transformed;
       const styleId = ensureRule(
         `paragraph:${target}:${css}`,
@@ -511,8 +683,91 @@ function createWordDocumentTransform(metadata: WordParagraphMetadata[], styleMap
   return visit;
 }
 
-function addWordDocumentStyles(html: string): string {
+const wordOrderedListStyles = new Map([
+  ['decimalZero', 'decimal-leading-zero'], ['lowerLetter', 'lower-alpha'], ['upperLetter', 'upper-alpha'],
+  ['lowerRoman', 'lower-roman'], ['upperRoman', 'upper-roman'], ['none', 'none']
+]);
+
+const wordBulletStyles = new Map([
+  ['•', 'disc'], ['\uf0b7', 'disc'], ['o', 'circle'], ['○', 'circle'], ['▪', 'square'], ['\uf0a7', 'square']
+]);
+
+function renderWordLists($: cheerio.CheerioAPI, metadata: WordParagraphMetadata[]): void {
+  const parents = $('p[data-bn-word-item]').parent().toArray();
+  for (const parent of parents) {
+    const stack: Array<{
+      list: cheerio.Cheerio<any>; lastItem: cheerio.Cheerio<any>; numId: string; level: number; start?: number;
+    }> = [];
+    for (const element of $(parent).children().toArray()) {
+      const paragraph = $(element);
+      const index = paragraph.attr('data-bn-word-item');
+      const source = index == null ? undefined : metadata[Number(index)];
+      paragraph.removeAttr('data-bn-word-item');
+      const item = source?.list;
+      const start = source?.layout.start;
+      if (!item || !source) {
+        const continuation = source?.directNumId === '0' && start != null
+          ? stack.findIndex(entry => entry.start != null && Math.abs(entry.start - start) <= 20)
+          : -1;
+        if (continuation >= 0) {
+          stack.splice(continuation + 1);
+          paragraph.addClass('bn-word-list-continuation');
+          paragraph.attr('style', wordParagraphCss({ ...source?.layout, start:undefined, firstLine:undefined, hanging:undefined }));
+          stack[continuation].lastItem.append(paragraph);
+        } else {
+          stack.length = 0;
+        }
+        continue;
+      }
+
+      // Some Word styles place separate single-level lists at deeper indents.
+      // Within a numbering instance, explicit levels take precedence over indentation.
+      let depth = stack.length;
+      while (depth > 0) {
+        const previous = stack[depth - 1];
+        const belongsInside = previous.numId === item.numId ? item.level > previous.level
+          : start != null && previous.start != null && start > previous.start + 20;
+        if (belongsInside) break;
+        depth -= 1;
+      }
+      stack.splice(depth + 1);
+
+      const ordered = item.format !== 'bullet';
+      let entry = stack[depth];
+      const listItem = $('<li>').append(paragraph.contents());
+      const css = wordParagraphCss({ ...source.layout, start:undefined, firstLine:undefined, hanging:undefined });
+      if (css) listItem.attr('style', css);
+      if (ordered) listItem.attr('value', String(item.value));
+      const bulletStyle = wordBulletStyles.get(item.marker ?? '');
+      if (item.marker != null && (ordered || !bulletStyle)) {
+        const marker = !ordered && /[\uE000-\uF8FF]/u.test(item.marker) ? '•' : item.marker;
+        listItem.attr('data-bn-word-marker', marker);
+      }
+
+      if (!entry || entry.numId !== item.numId || entry.level !== item.level) {
+        const list = $(ordered ? '<ol>' : '<ul>').attr('data-bn-word-list', 'true');
+        const listStyle = ordered ? wordOrderedListStyles.get(item.format) ?? 'decimal' : bulletStyle ?? 'disc';
+        const parentEntry = stack[depth - 1];
+        const indentation = start == null ? '' : `;padding-inline-start:${wordPoints(Math.max(0, start - (parentEntry?.start ?? 0)))}`;
+        list.attr('style', `list-style-type:${listStyle}${indentation}`);
+        if (ordered && item.value !== 1) list.attr('start', String(item.value));
+        if (parentEntry) parentEntry.lastItem.append(list);
+        else paragraph.before(list);
+        entry = { list, lastItem:listItem, numId:item.numId, level:item.level, start };
+        stack[depth] = entry;
+      }
+      entry.list.append(listItem);
+      entry.lastItem = listItem;
+      paragraph.remove();
+    }
+  }
+}
+
+function addWordDocumentStyles(html: string, metadata: Awaited<ReturnType<typeof readWordDocumentMetadata>>): string {
   const $ = cheerio.load(html);
+  renderWordLists($, metadata.paragraphs);
+  $('body').addClass('bn-word-document');
+  if (metadata.width) $('body').attr('style', `--bn-word-text-width:${wordPoints(metadata.width)}`);
   $('p[data-bn-word-role="image"]').each((_, element) => {
     const paragraph = $(element);
     const id = paragraph.attr('data-bn-word-figure');
@@ -531,7 +786,12 @@ function addWordDocumentStyles(html: string): string {
     if (caption.children().length) figure.append(caption);
   });
   $('[data-bn-word-figure]').removeAttr('data-bn-word-figure data-bn-word-role data-bn-word-width');
-  $('head').append('<style data-biblenote-word>ol ol{list-style-type:lower-alpha}ol ol ol{list-style-type:lower-roman}.bn-word-list-continuation{margin:.35em 0 .7em}</style>');
+  $('head').append(`<style data-biblenote-word>
+    .bn-word-document{box-sizing:border-box;--bn-word-padding:clamp(12px,3vw,32px);max-width:calc(var(--bn-word-text-width,100%) + 2 * var(--bn-word-padding));margin:0 auto;padding:12px var(--bn-word-padding) 28px}
+    [data-bn-word-list]{margin-block:0}
+    [data-bn-word-marker]::marker{content:attr(data-bn-word-marker) "  "}
+    .bn-word-list-continuation{margin:.35em 0 .7em}
+  </style>`);
   $('style[data-biblenote-word]').append('.bn-word-figure{margin:1em auto;max-width:100%;break-inside:avoid}.bn-word-figure>p{margin:0}.bn-word-figure img{display:block;max-width:100%;height:auto;margin:auto}.bn-word-figure figcaption p{margin:.35em 0 0}');
   return $.html();
 }
@@ -545,10 +805,10 @@ async function convertWordDocument(docxPath: string, title: string): Promise<{ h
   const styleMap: string[] = [];
   const result = await mammoth.convertToHtml(
     { buffer },
-    { styleMap, transformDocument:createWordDocumentTransform(metadata, styleMap) }
+    { styleMap, transformDocument:createWordDocumentTransform(metadata.paragraphs, styleMap) }
   );
   return {
-    html:addWordDocumentStyles(safeDocumentHtml(result.value, title)),
+    html:addWordDocumentStyles(safeDocumentHtml(result.value, title), metadata),
     messages:result.messages
   };
 }

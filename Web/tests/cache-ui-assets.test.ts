@@ -494,15 +494,6 @@ test('first-run wizard connects a data source and completes an initial Bible-awa
   assert.equal(cacheUi.includes("url.pathname === '/api/statistics'"), true);
 });
 
-test('HTML target highlighting isolates a list item from its nested subitems', () => {
-  const apiPageView = fs.readFileSync(path.join(uiDirectory, 'api-page-view.js'), 'utf8');
-
-  assert.equal(apiPageView.includes("filter(child => child.matches('ol,ul'))"), true);
-  assert.equal(apiPageView.includes('const targetCandidateText = element =>'), true);
-  assert.equal(apiPageView.includes('const targetHighlightElement = (element, targetText, references) =>'), true);
-  assert.equal(apiPageView.includes('const highlightElement = targetHighlightElement(best.element'), true);
-});
-
 test('HTML target highlighting narrows a table cell to its matching paragraph', () => {
   const apiPageView = fs.readFileSync(path.join(uiDirectory, 'api-page-view.js'), 'utf8');
   const treePages = fs.readFileSync(path.join(uiDirectory, 'tree-pages.js'), 'utf8');

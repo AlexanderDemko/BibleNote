@@ -63,3 +63,47 @@ for (const theme of ['b', 'c']) {
     await expect(page.locator('#bibleTextDialog')).toBeVisible();
   });
 }
+
+test('@notes @search переход между одинаковыми ссылками в списках Word', async ({ app, appPage: page }) => {
+  const verse = 'Фил 4:8';
+  const intro = 'Проверьте своё решение по следующим критериям';
+  const text = `${intro} (${verse}):`;
+  const link = `<a href="bnVerse:rst/50 4:8"><span>${verse}</span></a>`;
+  const paragraph = (index: number, text: string) => {
+    const startIndex = text.indexOf(verse);
+    return { index, text, references:[{
+      originalText:verse, normalizedRef:verse, bookIndex:50, chapter:4, verse:8,
+      startIndex, endIndex:startIndex + verse.length - 1
+    }] };
+  };
+  await page.route('**/api/page?id=word-references', route => route.fulfill({ json:{
+    id:'word-references', title:'Пример списка Word', text:`${verse}\n\n${text}`, hasContent:1, hasHtml:true,
+    links:{ folder:{ extension:'.docx' } }
+  } }));
+  await page.route('**/api/bible/page?**', route => route.fulfill({ json:{
+    paragraphs:[paragraph(1, verse), paragraph(2, text)]
+  } }));
+  await page.route('**/api/page-html?**', route => route.fulfill({ json:{
+    html:`<ol><li id="first">${link}<ol><li>Вопрос</li></ol></li></ol>
+      <div style="height:120vh"></div>
+      <ol><li id="second">${intro} (${link}):<ul><li id="criterion">Первый критерий</li></ul></li></ol>`
+  } }));
+  await page.goto(`${app.baseUrl}/page/word-references`);
+  await page.getByRole('button', { name:'Показать HTML', exact:true }).click();
+  const frame = page.frameLocator('#content iframe.html-frame');
+  const references = page.locator('details.bible-page-refs');
+  await references.locator('summary').click();
+  await references.getByRole('button', { name:`Показать, где в заметке используется ${verse}`, exact:true }).click();
+  await references.locator('summary').click();
+
+  const first = frame.locator('#first a');
+  const second = frame.locator('#second a');
+  await expect(page.locator('.match-nav .match-count')).toHaveText('1 / 2');
+  await expect(first).toHaveAttribute('data-onenote-target-match-current', 'true');
+  await page.getByRole('button', { name:'Следующее совпадение' }).click();
+  await expect(page.locator('.match-nav .match-count')).toHaveText('2 / 2');
+  await expect(second).toHaveAttribute('data-onenote-target-match-current', 'true');
+  await expect(second).toBeInViewport();
+  await expect(first).not.toHaveAttribute('data-onenote-target-match-current');
+  await expect(frame.locator('[data-onenote-target-paragraph-current="true"]')).toHaveText(text);
+});
