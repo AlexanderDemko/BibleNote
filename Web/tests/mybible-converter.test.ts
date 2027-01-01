@@ -101,6 +101,34 @@ test('converts MyBible text, formatting, footnotes, aliases, and direct mappings
   assert.equal(report.source.fileName, 'Fixture.SQLite3');
 });
 
+test('keeps Jud for Jude and uses the reference abbreviation for Judges in NKJV', async t => {
+  const directory = temporaryDirectory(t);
+  const biblePath = path.join(directory, 'Jud.SQLite3');
+  const outputPath = path.join(directory, 'jud.bnm');
+  createBible(biblePath);
+  const db = new Database(biblePath);
+  try {
+    db.exec(`
+      DELETE FROM books;
+      DELETE FROM verses;
+      INSERT INTO books VALUES (70, 'Jud', 'The Book of JUDGES', '#ffffff');
+      INSERT INTO books VALUES (720, 'Jude', 'The Epistle of JUDE', '#ffffff');
+      INSERT INTO verses VALUES (70, 1, 1, 'Judges sample');
+      INSERT INTO verses VALUES (720, 1, 1, 'Jude sample');
+    `);
+  } finally { db.close(); }
+  await convertMyBibleModule({
+    biblePath, footnotesPath:false, outputPath, shortName:'jud', allowUnmappedPreview:true,
+    referenceManifestPath:path.resolve('..', 'Api', 'Modules', 'kjv', 'manifest.xml')
+  });
+  const zip = await JSZip.loadAsync(fs.readFileSync(outputPath));
+  const manifest = await zip.file('manifest.xml')!.async('string');
+  assert.match(manifest, /<BibleBook Index="7"[^>]*ShortName="jdg"/i);
+  assert.equal((manifest.match(/<Abbreviation>jud<\/Abbreviation>/gi) ?? []).length, 1);
+  assert.match(manifest, /<BibleBook Index="65"[^>]*>\s*<Abbreviation>jud<\/Abbreviation>/i);
+  assert.match(await zip.file('bible.xml')!.async('string'), /<BIBLEBOOK bnumber="7"[^>]*bsname="jdg"/i);
+});
+
 test('resolves range footnotes with repeated markers and preserves exact-coordinate precedence', async t => {
   const directory = temporaryDirectory(t);
   const biblePath = path.join(directory, 'Fixture.SQLite3');

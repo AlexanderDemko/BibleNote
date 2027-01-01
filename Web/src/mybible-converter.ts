@@ -317,6 +317,35 @@ function replaceOrAddAttribute(openingTag: string, name: string, value: string):
     : openingTag.replace(/>$/, ` ${name}="${encoded}">`);
 }
 
+function resolveBookShortNames(referenceManifest: string, books: SourceBook[]): void {
+  // BibleNote parses all books through one case-insensitive alias table.
+  // Reserve reference aliases before importing MyBible's short names: e.g.
+  // the NKJV source labels Judges "Jud", already used for Jude in KJV.
+  const aliasOwners = new Map<string, number>();
+  const aliases = new Map<number, string[]>();
+  const key = (name: string) => name.trim().toLowerCase();
+  for (const match of referenceManifest.matchAll(/<BibleBook\b[^>]*\bIndex="(\d+)"[^>]*>([\s\S]*?)<\/BibleBook\s*>/gi)) {
+    for (const alias of match[2].matchAll(/<Abbreviation\b[^>]*>([^<]+)<\/Abbreviation\s*>/gi)) {
+      const index = Number(match[1]);
+      const name = decodeEntities(alias[1]).trim();
+      aliasOwners.set(key(name), index);
+      if (!aliases.has(index)) aliases.set(index, []);
+      aliases.get(index)!.push(name);
+    }
+  }
+  for (const book of books) {
+    if (book.longName) aliasOwners.set(key(book.longName), book.bookIndex);
+  }
+  for (const book of books) {
+    const owner = aliasOwners.get(key(book.shortName));
+    if (owner !== undefined && owner !== book.bookIndex) {
+      const fallback = aliases.get(book.bookIndex)?.find(name => aliasOwners.get(key(name)) === book.bookIndex);
+      book.shortName = fallback || book.longName;
+    }
+    if (book.shortName) aliasOwners.set(key(book.shortName), book.bookIndex);
+  }
+}
+
 function buildManifest(
   referenceManifest: string,
   options: { shortName: string; displayName: string; locale: string; description: string; books: SourceBook[]; directMappings?: string }
@@ -441,6 +470,8 @@ export async function convertMyBibleModule(options: ConvertMyBibleOptions): Prom
 
   const source = readBibleSource(biblePath);
   if (source.books.length === 0 || source.verses.length === 0) throw new Error('The MyBible module has no supported Bible books or verses.');
+  const referenceManifest = fs.readFileSync(referenceManifestPath, 'utf8');
+  resolveBookShortNames(referenceManifest, source.books);
   const selectedFootnotes = options.footnotesPath === false
     ? undefined
     : options.footnotesPath ?? discoverFootnotes(biblePath);
@@ -502,7 +533,7 @@ export async function convertMyBibleModule(options: ConvertMyBibleOptions): Prom
     }
   }
   const displayName = source.metadata.description?.trim() || options.shortName.trim();
-  const manifest = buildManifest(fs.readFileSync(referenceManifestPath, 'utf8'), {
+  const manifest = buildManifest(referenceManifest, {
     shortName: options.shortName.trim(),
     displayName,
     locale: source.metadata.language?.trim() || 'und',

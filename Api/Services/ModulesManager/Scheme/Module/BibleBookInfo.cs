@@ -61,6 +61,11 @@ namespace BibleNote.Services.ModulesManager.Scheme.Module
         }
 
         private Dictionary<string, Abbreviation> _allAbbreviations;
+        internal void InvalidateAbbreviations()
+        {
+            lock (_locker) _allAbbreviations = null;
+        }
+
         [XmlIgnore, JsonIgnore]
         public Dictionary<string, Abbreviation> AllAbbreviations
         {

@@ -22,26 +22,28 @@ namespace BibleNote.Services.ParallelVerses
             {
                 try
                 {
-                    // merge book abbriviations
+                    // Reimport replaces the previous module's aliases, including
+                    // stale entries copied into the main Bible by older versions.
+                    RemoveBookAbbreviationsFromMainBible(baseModuleInfo, parallelModuleInfo.ShortName, false);
+                    var used = new HashSet<string>(baseModuleInfo.BibleStructure.BibleBooks
+                        .SelectMany(book => book.AllAbbreviations.Keys), System.StringComparer.OrdinalIgnoreCase);
+                    var aliases = parallelModuleInfo.BibleStructure.AllAbbreviations.Values
+                        .Where(a => string.IsNullOrEmpty(a.ModuleName)).ToLookup(a => a.BibleBook.Index);
                     foreach (var baseBook in baseModuleInfo.BibleStructure.BibleBooks)
                     {
-                        var parallelBook = parallelModuleInfo.BibleStructure.BibleBooks.FirstOrDefault(b => b.Index == baseBook.Index);
-                        if (parallelBook != null)
+                        foreach (var alias in aliases[baseBook.Index])
                         {
-                            foreach (var parallelBookAbbreviation in parallelBook.AllAbbreviations.Values
-                                                                                 .Where(abbr => string.IsNullOrEmpty(abbr.ModuleName)))
+                            if (used.Add(alias.Value))
                             {
-                                if (!baseBook.AllAbbreviations.ContainsKey(parallelBookAbbreviation.Value))
+                                baseBook.Abbreviations.Add(new Abbreviation(alias.Value)
                                 {
-                                    baseBook.Abbreviations.Add(new Abbreviation(parallelBookAbbreviation.Value)
-                                    {
-                                        ModuleName = parallelModuleInfo.ShortName,
-                                        IsFullBookName = parallelBookAbbreviation.IsFullBookName
-                                    });
-                                }
+                                    ModuleName = parallelModuleInfo.ShortName,
+                                    IsFullBookName = alias.IsFullBookName
+                                });
                             }
                         }
                     }
+                    baseModuleInfo.BibleStructure.InvalidateAbbreviations();
 
                     //merge alphabets
                     if (!string.IsNullOrEmpty(parallelModuleInfo.BibleStructure.Alphabet))
@@ -78,8 +80,9 @@ namespace BibleNote.Services.ParallelVerses
                     {
                         baseBook.Abbreviations.RemoveAll(abbr =>
                             (removeAllParallelModulesAbbriviations && !string.IsNullOrEmpty(abbr.ModuleName))
-                            || (!removeAllParallelModulesAbbriviations && abbr.ModuleName == parallelModuleName));
+                            || (!removeAllParallelModulesAbbriviations && string.Equals(abbr.ModuleName, parallelModuleName, System.StringComparison.OrdinalIgnoreCase)));
                     }
+                    baseModuleInfo.BibleStructure.InvalidateAbbreviations();
                 }
                 catch (ModuleNotFoundException e) 
                 {
